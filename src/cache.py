@@ -43,10 +43,12 @@ def key_of(agent, user: str, question: str) -> str:
 
 def cacheable(trace: dict) -> bool:
     """Only a complete, clean answer is kept. Not an error, not a partial answer, not a turn with a failed or refused
-    tool call (the source may work next time), not a proposed action (it belongs to one user and one request)."""
+    tool call (the source may work next time), not a proposed action (it belongs to one user and one request), not a
+    question with personal data (two people with different numbers would look the same after masking)."""
     calls = [call for step in trace["steps"] for call in step["tool_calls"]]
     return (trace["stop"] == "answer" and not trace["partial"] and bool(trace["answer"])
             and not trace.get("pending_action")
+            and not trace.get("pii")
             and all(call["status"] == "ok" for call in calls)
             and not trace.get("critic", {}).get("skipped"))       # a rule of the critic was left unchecked
 

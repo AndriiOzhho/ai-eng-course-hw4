@@ -36,6 +36,7 @@ from agent import Agent, Session, save_trace
 from alerts import ModelFailureAlert
 from llm import ROOT, find_env, load_config
 from metrics import Metrics
+from pii import mask
 from schemas import (AskRequest, AskResponse, ConfirmRequest, ConfirmResponse, JobAccepted, JobStatus, PendingAction,
                      Usage)
 
@@ -272,7 +273,7 @@ async def answer(app: FastAPI, agent: Agent, admission: Admission, question: str
         response = AskResponse(trace_id=trace_id or uuid.uuid4().hex, cached=True,
                                usage=Usage(tokens_in=0, tokens_out=0, usd=0.0, seconds=0.0), **admission.hit)
         await asyncio.to_thread(save_trace, {
-            "trace_id": response.trace_id, "user": admission.caller.user, "question": question, "cached": True,
+            "trace_id": response.trace_id, "user": admission.caller.user, "question": mask(question)[0], "cached": True,
             "answer": response.answer, "sources": response.sources, "stop": response.stop, "usd": 0.0,
             "started_at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
         return response

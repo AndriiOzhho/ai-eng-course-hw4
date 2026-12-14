@@ -29,6 +29,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from pii import mask
+
 TIME = "%Y-%m-%d %H:%M:%S"
 MAX_RULES = 5
 MAX_RULE_CHARS = 200
@@ -137,7 +139,8 @@ class MemoryStore:
         now = now or datetime.now()
         doc = self._doc(user)
         doc["ratings"][rating] = doc["ratings"].get(rating, 0) + 1
-        rule = re.sub(r"\s+", " ", comment).strip()[:MAX_RULE_CHARS]
+        # a rule is kept on disk and sent to the model with every question: without personal data
+        rule = mask(re.sub(r"\s+", " ", comment).strip())[0][:MAX_RULE_CHARS]
         if rating == "up" or not rule:
             self._write(doc)
             return {"status": "counted" if rating == "up" else "need_comment"}

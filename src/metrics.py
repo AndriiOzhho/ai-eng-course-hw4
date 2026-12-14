@@ -37,7 +37,8 @@ class Metrics:
         self.tool_errors = counter("agent_tool_errors", "Tool calls that did not succeed", ["kind"])
         self.llm_calls = counter("agent_llm_calls", "Attempts to call the model")
         self.llm_failures = counter("agent_llm_failures", "Attempts that failed", ["kind"])
-        self.guardrail_blocks = counter("agent_guardrail_blocks", "What a guardrail stopped", ["rule"])
+        self.guardrail_blocks = counter("agent_guardrail_blocks", "What a guardrail stopped or removed", ["rule"])
+        self.pii = counter("agent_pii_masked", "Questions in which personal data was masked", ["kind"])
         self.refused = counter("agent_refused", "Requests refused by a limit", ["reason"])
         self.cache = counter("agent_cache", "Questions looked up in the cache", ["result"])
         self.tokens = counter("agent_tokens", "Tokens of the model", ["direction"])
@@ -53,6 +54,10 @@ class Metrics:
 
     def turn(self, trace: dict) -> None:
         self.turns.labels(trace["stop"].split(":")[0]).inc()
+        for event in trace.get("guardrails", []):
+            self.guardrail_blocks.labels(f"{event['rail']}:{event['rule']}").inc()
+        for kind in trace.get("pii", []):
+            self.pii.labels(kind).inc()
         for stage, seconds in trace["stages"].items():
             self.stage_seconds.labels(stage).observe(seconds)
         self.tokens.labels("in").inc(trace["tokens_in"])

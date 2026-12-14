@@ -30,6 +30,8 @@ from pydantic import ValidationError
 
 from llm import ROOT, LLMClient, Reply, describe, load_config
 from faults import TRANSIENT, FaultInjector
+from guard import BLOCKED_ANSWER, check_question, clean_answer, clean_document, note_unknown_citations
+from pii import mask
 from memory import MemoryStore, Remember, language_of
 
 LANGUAGE_NAMES = {"en": "English", "uk": "Ukrainian"}
@@ -337,6 +339,8 @@ class Agent:
         Tokens are passed on only when no rule of the critic can rewrite the answer."""
         session = session or Session()
         started = time.perf_counter()
+        # masked before anything else sees it: the model, the trace, the log, the history of the session
+        question, personal = mask(question)
         messages = [{"role": "system", "content": self.system}]
         note = self.memory.note(user_id) if self.memory else None
         if note:
@@ -355,11 +359,20 @@ class Agent:
                 trace["feedback_rules"] = rules
         if dropped:
             trace["history_dropped"] = dropped
+        trace["pii"] = personal                 # the kinds of data that were masked, never the values
+        trace["guardrails"] = []
+        guard_seconds = time.perf_counter()
+        blocked = check_question(question)
+        guard_seconds = time.perf_counter() - guard_seconds
         seen: dict = {}                 # exact calls already made: name + arguments -> count
         used: dict = {}                 # executed calls per tool, for the quotas
         next_input = sum(estimate_tokens(m["content"]) for m in messages) + estimate_tokens(json.dumps(self.specs))
 
-        while True:
+        if blocked:                             # refused before the model is called: it costs nothing
+            trace["guardrails"].append({"rail": "input", "rule": blocked})
+            trace["answer"], trace["stop"] = BLOCKED_ANSWER, "blocked"
+
+        while not blocked:
             reason = self.stop_reason(trace, next_input, time.perf_counter() - started)
             if reason:
                 await self.finish_partial(messages, trace, reason, started)
@@ -410,6 +423,10 @@ class Agent:
                         execute, call.name, call.arguments, tools, self.limits.tool_timeout_s,
                         self.limits.tool_retries, self.limits.retry_backoff_s)
                     used[call.name] = used.get(call.name, 0) + 1
+                checked = time.perf_counter()
+                result.text, fired = clean_document(result.text)    # a document must not give instructions
+                guard_seconds += time.perf_counter() - checked
+                trace["guardrails"] += [{"rail": "document", "rule": rule, "tool": call.name} for rule in fired]
                 step["tool_calls"].append({"name": call.name, "arguments": call.arguments, "status": status,
                                            "seconds": round(seconds, 2), "attempts": result.attempts,
                                            "error_kind": result.error_kind, "sources": result.sources,
@@ -426,13 +443,30 @@ class Agent:
             next_input = reply.input_tokens + reply.output_tokens + added
 
         self.mark_skipped(trace)
+        if trace["answer"] and not blocked:
+            checked = time.perf_counter()
+            self.check_answer(messages, trace)
+            guard_seconds += time.perf_counter() - checked
         trace["seconds"] = round(time.perf_counter() - started, 2)
         trace["usd"] = round(trace["usd"], 6)
-        trace["stages"] = stage_seconds(trace)
-        if trace["answer"]:
+        trace["stages"] = {**stage_seconds(trace), "guardrails": round(guard_seconds, 3)}
+        if trace["answer"] and not blocked:     # a refused question must not stay in the history of the session
             session.history += [{"role": "user", "content": question},
                                 {"role": "assistant", "content": trace["answer"]}]
         return trace
+
+    # -- the check of the output
+
+    @staticmethod
+    def check_answer(messages: list[dict], trace: dict) -> None:
+        """The output guardrail: what leaves the service is checked by code, whatever the model wrote."""
+        seen = "\n".join(m["content"] for m in messages if m["role"] in ("user", "tool"))
+        answer, fired = clean_answer(trace["answer"], seen)
+        answer, personal = mask(answer)
+        answer, unknown = note_unknown_citations(answer, trace["sources"])
+        fired += ["personal_data"] * bool(personal) + ["unknown_citation"] * bool(unknown)
+        trace["guardrails"] += [{"rail": "output", "rule": rule} for rule in fired]
+        trace["answer"] = answer
 
     # -- actions with a side effect: proposed by the model, confirmed by the user
 
