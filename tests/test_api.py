@@ -8,6 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
+import fakeredis  # noqa: E402
 import httpx  # noqa: E402
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -39,8 +40,16 @@ def clean(monkeypatch):
     monkeypatch.setenv("API_KEYS", "key-r:researcher,key-a:archivist")
     monkeypatch.setattr(api, "save_trace", lambda trace: None)          # tests write nothing into output/
     api.app.state.actions = api.PendingActions()
+    use_redis(fakeredis.FakeServer())                                   # a new, empty Redis for every test
+    api.app.dependency_overrides[api.get_settings] = lambda: api.ApiSettings(requests_per_minute=1000)
     yield
     api.app.dependency_overrides.clear()
+
+
+def use_redis(server):
+    """A client per request on one fake server: the test client runs requests on different event loops."""
+    api.app.dependency_overrides[api.get_redis] = lambda: fakeredis.FakeAsyncRedis(server=server,
+                                                                                   decode_responses=True)
 
 
 def client_for(agent):
@@ -192,7 +201,10 @@ def test_leaving_the_stream_cancels_the_model_call():
 
     async def read_one_and_leave():
         request = type("Request", (), {"app": api.app})
-        stream = api.ask_stream(api.AskRequest(question="q"), request, user="researcher", agent=agent)
+        redis = fakeredis.FakeAsyncRedis(decode_responses=True)
+        admission = api.Admission(api.Caller("researcher", "id"), redis, api.ApiSettings(), "answer:k",
+                                  counter="budget:id:today", reserved=0.03)
+        stream = api.ask_stream(api.AskRequest(question="q"), request, admission=admission, agent=agent)
         first = await anext(stream)
         await stream.aclose()
         await asyncio.sleep(0)          # let the cancelled task finish

@@ -66,6 +66,13 @@ history_tokens = 4000
 [notes]
 dir = "output/notes"
 
+# The HTTP API (src/api.py). The limits are per API key; the store is Redis (REDIS_URL).
+[api]
+requests_per_minute = 20
+daily_usd_per_key = 1.0     # [limits] max_usd is set aside before a request and replaced by its real price after it
+cache_ttl_s = 3600          # how long an answer may be served again
+job_ttl_s = 86400           # how long the status of a background job is kept
+
 # Versions of the texts in prompts/ (see prompts/CHANGELOG.md).
 [prompts]
 system = "v5"

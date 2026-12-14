@@ -32,6 +32,19 @@ class AskResponse(BaseModel):
     stop: str               # why the turn ended: "answer", "max_steps", "llm_error: ..." and so on
     usage: Usage
     pending_action: PendingAction | None = None
+    cached: bool = False    # True: an earlier answer to the same question, nothing was spent
+
+
+class JobAccepted(BaseModel):
+    job_id: str
+    status: str
+
+
+class JobStatus(BaseModel):
+    job_id: str
+    status: str             # "queued", "running", "done", "failed" or "interrupted"
+    result: AskResponse | None = None
+    error: str | None = None
 
 
 class ConfirmRequest(BaseModel):
