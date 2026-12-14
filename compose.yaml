@@ -1,0 +1,34 @@
+# docker compose up --build    the service and its Redis, http://127.0.0.1:8000/docs
+# The keys come from .env (copy .env.example). Stop: Ctrl+C, then "docker compose down".
+name: link-agent
+
+services:
+  api:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"       # this computer only: put a proxy with TLS in front to open it to others
+    env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - agent-output:/app/output    # traces, notes and memory survive a new container
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 30s
+
+  redis:
+    image: redis:8
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  agent-output:

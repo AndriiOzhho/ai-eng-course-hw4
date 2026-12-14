@@ -1,0 +1,19 @@
+# Tests on every push. They need no key and do not call anything outside the runner: the model and Redis are fakes.
+name: tests
+
+on: [push, pull_request]
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m pytest tests/ -q
+      - name: Check the task set (no model)
+        run: python main.py eval --lint

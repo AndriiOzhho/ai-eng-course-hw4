@@ -13,6 +13,7 @@ wrapped and hardened, not rewritten. `README.md` describes the service, `REPORT.
   `search "question"` (the HW2 search on its own, no model, free); `python -m pytest tests/` (free, no network).
 - `python -m uvicorn api:app --app-dir src` — the HTTP API (keys in `API_KEYS` of `.env`). It needs Redis:
   `docker run -d --rm --name redis -p 6379:6379 redis:8`.
+- `docker compose up --build` — the service with its Redis in one command (CI: `.github/workflows/tests.yml`).
 - The embedding and reranker models download into `.models/` on first use; `output/` holds caches and run results.
   Both are git-ignored.
 
