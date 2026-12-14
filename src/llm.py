@@ -92,31 +92,78 @@ class LLMClient:
         # max_retries=0: the retries are ours, so that every attempt is counted in Reply.attempts
         self._client = AsyncOpenAI(base_url=config.base_url, api_key=key, timeout=config.timeout_s, max_retries=0)
 
-    async def chat(self, messages: list[dict], tools: list[dict] | None = None) -> Reply:
+    async def chat(self, messages: list[dict], tools: list[dict] | None = None, on_token=None) -> Reply:
+        """One reply of the model. With `on_token` (an async function) the reply is streamed and every piece of its
+        text is handed over as it arrives; the returned Reply is the same as without streaming."""
         c = self.config
         extra = {} if c.temperature is None else {"temperature": c.temperature}
         if tools:
             extra["tools"] = tools
         start = time.perf_counter()
+        sent = False                    # once the reader has seen text, a retry would repeat it
+
+        async def forward(piece: str) -> None:
+            nonlocal sent
+            sent = True
+            await on_token(piece)
+
+        request = {"model": c.model, "messages": messages, "max_tokens": c.max_tokens, **extra}
         for attempt in range(1, c.max_retries + 2):
             try:
-                r = await self._client.chat.completions.create(model=c.model, messages=messages,
-                                                               max_tokens=c.max_tokens, **extra)
+                if on_token is None:
+                    content, calls, finish, usage = await self._complete(request)
+                else:
+                    content, calls, finish, usage = await self._stream(request, forward)
             except RETRYABLE:
-                if attempt > c.max_retries:
+                if attempt > c.max_retries or sent:
                     raise
                 await asyncio.sleep(2 ** (attempt - 1))         # 1 s, 2 s, ...
                 continue
-            message = r.choices[0].message
-            calls = [ToolCall(id=t.id, name=t.function.name, arguments=t.function.arguments or "")
-                     for t in (message.tool_calls or [])]
-            tokens_in = r.usage.prompt_tokens if r.usage else 0
-            tokens_out = r.usage.completion_tokens if r.usage else 0
-            return Reply(content=message.content or "", tool_calls=calls, finish_reason=r.choices[0].finish_reason,
+            tokens_in = usage.prompt_tokens if usage else 0
+            tokens_out = usage.completion_tokens if usage else 0
+            return Reply(content=content, tool_calls=calls, finish_reason=finish,
                          input_tokens=tokens_in, output_tokens=tokens_out,
                          cost_usd=(tokens_in * c.price_in_per_1m + tokens_out * c.price_out_per_1m) / 1_000_000,
                          latency_s=time.perf_counter() - start, attempts=attempt)
         raise AssertionError("unreachable")
+
+    async def _complete(self, request: dict):
+        """(text, tool calls, finish reason, usage) of a reply received in one piece."""
+        r = await self._client.chat.completions.create(**request)
+        message = r.choices[0].message
+        calls = [ToolCall(id=t.id, name=t.function.name, arguments=t.function.arguments or "")
+                 for t in (message.tool_calls or [])]
+        return message.content or "", calls, r.choices[0].finish_reason, r.usage
+
+    async def _stream(self, request: dict, on_token):
+        """The same from a stream. A tool call arrives in pieces that carry its index; the usage comes in a last
+        chunk without choices. Leaving the `async with` closes the connection, also when the request is cancelled."""
+        stream = await self._client.chat.completions.create(**request, stream=True,
+                                                            stream_options={"include_usage": True})
+        content, calls, finish, usage = [], {}, None, None
+        async with stream:
+            async for chunk in stream:
+                usage = chunk.usage or usage
+                if not chunk.choices:
+                    continue
+                choice = chunk.choices[0]
+                if choice.delta.content:
+                    content.append(choice.delta.content)
+                    await on_token(choice.delta.content)
+                for part in choice.delta.tool_calls or []:
+                    call = calls.setdefault(part.index, {"id": "", "name": "", "arguments": ""})
+                    call["id"] = part.id or call["id"]
+                    if part.function:
+                        call["name"] = part.function.name or call["name"]
+                        call["arguments"] += part.function.arguments or ""
+                finish = choice.finish_reason or finish
+        if finish in (None, "error"):
+            raise RuntimeError(f"the stream of the model broke off (finish_reason={finish})")
+        return "".join(content), [ToolCall(**calls[i]) for i in sorted(calls)], finish, usage
+
+    async def close(self) -> None:
+        """Close the HTTP connections (the server calls it on shutdown)."""
+        await self._client.close()
 
 
 def describe(config: LLMConfig) -> str:

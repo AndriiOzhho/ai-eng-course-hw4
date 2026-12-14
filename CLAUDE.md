@@ -11,6 +11,7 @@ wrapped and hardened, not rewritten. `README.md` describes the service, `REPORT.
 - `pip install -r requirements.txt`; keys go to `.env` (copy `.env.example`), never into code or commits.
 - `python main.py chat` (the agent in the console), `ask "question"`, `eval [--repeat 3]` (the task set, paid),
   `search "question"` (the HW2 search on its own, no model, free); `python -m pytest tests/` (free, no network).
+- `python -m uvicorn api:app --app-dir src` — the HTTP API (keys in `API_KEYS` of `.env`).
 - The embedding and reranker models download into `.models/` on first use; `output/` holds caches and run results.
   Both are git-ignored.
 

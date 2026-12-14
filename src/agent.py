@@ -21,6 +21,7 @@ import re
 import sys
 import threading
 import time
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -49,6 +50,7 @@ def critic_parts(text: str) -> dict[str, str]:
         return {"acts": text.strip()}
     return {name: body.strip() for name, body in zip(parts[1::2], parts[2::2])}
 TRACES = ROOT / "output" / "traces"
+TRACE_LOCK = threading.Lock()          # the server answers several requests at once: one writer of the file at a time
 
 
 def estimate_tokens(text: str) -> int:
@@ -326,8 +328,12 @@ class Agent:
             self._runner = asyncio.Runner()
         return self._runner.run(self.aturn(user_id, question, session))
 
-    async def aturn(self, user_id: str, question: str, session: Session | None = None) -> dict:
-        """One question: the model and the tools in a loop until an answer. Returns the trace of the turn."""
+    async def aturn(self, user_id: str, question: str, session: Session | None = None, on_event=None) -> dict:
+        """One question: the model and the tools in a loop until an answer. Returns the trace of the turn.
+
+        `on_event(name, data)` (async) follows the turn while it runs: "step" after every tool call, "token" for the
+        text of the answer as the model writes it, "reset" when that text turned out to precede more tool calls.
+        Tokens are passed on only when no rule of the critic can rewrite the answer."""
         session = session or Session()
         started = time.perf_counter()
         messages = [{"role": "system", "content": self.system}]
@@ -336,7 +342,7 @@ class Agent:
             messages.append({"role": "system", "content": note})
         history, dropped = trim_history(session.history, self.history_tokens)
         messages += [*history, {"role": "user", "content": question}]
-        trace = {"user": user_id, "question": question, "answer": None, "stop": None, "partial": False,
+        trace = {"trace_id": uuid.uuid4().hex, "user": user_id, "question": question, "answer": None, "stop": None, "partial": False,
                  "steps": [], "sources": [], "tokens_in": 0, "tokens_out": 0, "usd": 0.0, "seconds": 0.0,
                  "started_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), **self.info}
         tools = self.tools_for(user_id)
@@ -357,8 +363,15 @@ class Agent:
             if reason:
                 await self.finish_partial(messages, trace, reason, started)
                 break
+            live = on_event is not None and not self.critic_may_fire(trace, user_id)
+            if on_event is not None:
+                trace["stream"] = "live" if live else "checked"      # which path the last model call took
             try:
-                reply = await self.llm.chat(messages, self.specs)
+                if live:
+                    reply = await self.llm.chat(messages, self.specs,
+                                                on_token=lambda text: on_event("token", {"text": text}))
+                else:
+                    reply = await self.llm.chat(messages, self.specs)
             except Exception as e:      # noqa: BLE001 - the model is unreachable even after its retries
                 trace["stop"], trace["partial"] = f"llm_error: {type(e).__name__}", True
                 trace["answer"] = self.fallback_answer(trace)
@@ -373,6 +386,8 @@ class Agent:
                 else:
                     await self.critique(messages, trace, next_input + reply.output_tokens, started, user_id)
                 break
+            if live and reply.content:
+                await on_event("reset", {})     # that text was a remark before the tool calls, not the answer
             added = 0
             for call in reply.tool_calls:
                 skip = self.skip_reason(call.name, used, time.perf_counter() - started)
@@ -402,6 +417,8 @@ class Agent:
                     if source not in trace["sources"]:
                         trace["sources"].append(source)
                 messages.append({"role": "tool", "tool_call_id": call.id, "content": result.text})
+                if on_event is not None:
+                    await on_event("step", {"n": step["n"], "tool": call.name, "status": status})
                 added += estimate_tokens(result.text)
             next_input = reply.input_tokens + reply.output_tokens + added
 
@@ -497,6 +514,15 @@ class Agent:
         place of the memory note did not win over the language of the question (t29, 0 of 2 twice, 2026-12-13)."""
         wanted = self.memory.facts(user_id).get("language") if self.memory else None
         return wanted if wanted and answer and language_of(answer) != wanted else None
+
+    def critic_may_fire(self, trace: dict, user_id: str) -> bool:
+        """Could a rule of the critic rewrite the next answer? Known before the model writes it, because the rules
+        depend on what was found and on the remembered language. While this is True nothing is streamed live: the
+        reader must not see a text that may still be changed."""
+        acts = {m.group(1) for s in trace["sources"] if "#" in s for m in [ACT_ID.match(s)] if m}
+        return (("acts" in self.critic and len(acts) >= 2)
+                or ("ads" in self.critic and any(AD_ID.fullmatch(s) for s in trace["sources"]))
+                or ("language" in self.critic and bool(self.memory and self.memory.facts(user_id).get("language"))))
 
     async def critique(self, messages: list[dict], trace: dict, next_input: int, started: float,
                        user_id: str = "") -> None:
@@ -614,6 +640,6 @@ def save_trace(trace: dict, folder: Path = TRACES) -> Path:
     """Append the trace as one JSON line to output/traces/<date>.jsonl."""
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{trace['started_at'][:10]}.jsonl"
-    with path.open("a", encoding="utf-8") as f:
+    with TRACE_LOCK, path.open("a", encoding="utf-8") as f:
         f.write(json.dumps(trace, ensure_ascii=False) + "\n")
     return path
