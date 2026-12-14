@@ -1,0 +1,8 @@
+[acts]
+CHECK: your answer cites Acts of {cited} only, but the results also contain Acts of {other_years}: {others}. If a later Act changes the earlier rule, rewrite the answer: name the conflict, cite both sources, and say which applies at the date the question is about. If they are unrelated, give the same answer again.
+[ads]
+CHECK: your answer uses ads that a tool returned ({ads}) but cites none of them. Cite every ad you use by its id in square brackets exactly as the tool shows it, e.g. [{first_ad}], never in another form (not {first_ad_dashed}). Keep everything else of the answer.
+[language]
+CHECK: this user asked to always get answers in {language}, but your answer is in another language. Rewrite the whole answer in {language}, with the same facts and the same citations.
+[end]
+Keep the language of your previous answer.

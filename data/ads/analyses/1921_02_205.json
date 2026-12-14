@@ -1,0 +1,24 @@
+{
+  "ad_id": "1921_02_205",
+  "author_gender": "male",
+  "author_age": null,
+  "author_location": "South",
+  "author_attributes": [
+    "engineer",
+    "bachelor",
+    "possessing most things worth having"
+  ],
+  "relationship_goal": "business_and_friendship",
+  "partner_preferences": {
+    "gender": "female",
+    "age_min": 30,
+    "age_max": 35,
+    "location": null,
+    "attributes": [
+      "understanding",
+      "some culture",
+      "education",
+      "equal capital"
+    ]
+  }
+}

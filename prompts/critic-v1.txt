@@ -1,0 +1,1 @@
+CHECK: your answer cites Acts of {cited} only, but the results also contain Acts of {other_years}: {others}. If a later Act changes the earlier rule, rewrite the answer: name the conflict, cite both sources, and say which applies at the date the question is about. If they are unrelated, give the same answer again. Answer in the language of the user.

@@ -1,0 +1,9 @@
+{
+  "search_corpus": {
+    "description": "Search the research corpus: British Acts of Parliament 1857-1967 (several versions of some Acts), Hansard debates on the Criminal Law Amendment Bill 1921-1922, articles of The National Archives and the UK Parliament, Wikipedia articles, books by Edward Carpenter and a 1921 newspaper report on 'The Link' case. Use it before answering any factual question about these topics. Do not use it for greetings or questions about yourself. Returns up to k chunks, each as '[chunk_id] section (type, date): text'; an empty result means the corpus has nothing on these keywords: try other keywords once, then say that the documents do not contain the answer.",
+    "params": {
+      "query": "Short English keywords with the key terms, e.g. 'gross indecency 1885 section 11' or 'Lords debate lesbianism clause 1921'. The corpus is in English even when the user writes in Ukrainian.",
+      "k": "How many chunks to return, 1-8. The default 5 is enough for one topic; ask for more only to compare several sources."
+    }
+  }
+}

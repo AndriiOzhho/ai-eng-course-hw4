@@ -1,0 +1,17 @@
+{
+  "ad_id": "1921_02_111",
+  "author_gender": "male",
+  "author_age": 32,
+  "author_location": "London, S.W.",
+  "author_attributes": [
+    "clubman"
+  ],
+  "relationship_goal": "acquaintance",
+  "partner_preferences": {
+    "gender": "male",
+    "age_min": 17,
+    "age_max": 25,
+    "location": null,
+    "attributes": []
+  }
+}

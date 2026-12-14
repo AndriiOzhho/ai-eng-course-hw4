@@ -1,0 +1,15 @@
+{
+  "search_corpus": {
+    "description": "Search the research corpus: British Acts of Parliament 1857-1967 (several versions of some Acts), Hansard debates on the Criminal Law Amendment Bill 1921-1922, articles of The National Archives and the UK Parliament, Wikipedia articles, books by Edward Carpenter and a 1921 newspaper report on 'The Link' case. Use it before answering any question about what the documents say: content of laws, events, people, dates. It returns only the best-matching chunks, never the whole corpus: for questions about what the corpus contains (all, every, which, how many documents) use list_documents. Do not use it for greetings or questions about yourself. Returns up to k chunks, each as '[chunk_id] section (type, date): text'; an empty result means the corpus has nothing on these keywords: try other keywords once, then say that the documents do not contain the answer.",
+    "params": {
+      "query": "Short English keywords with the key terms, e.g. 'gross indecency 1885 section 11' or 'Lords debate lesbianism clause 1921'. The corpus is in English even when the user writes in Ukrainian.",
+      "k": "How many chunks to return, 1-8. The default 5 is enough for one topic; ask for more only to compare several sources."
+    }
+  },
+  "list_documents": {
+    "description": "The catalogue of the corpus: every document with its id, title, type, date and version of an Act, and the number of documents and distinct works. It holds no texts. Use it for questions about what the corpus contains (which Acts, how many debates, all documents of a type) and before working through 'all' or 'every' document, to know the full set. For what a document says, use search_corpus.",
+    "params": {
+      "doc_type": "Only documents of this type: law, debate, article, book or newspaper. Leave it out for the whole catalogue."
+    }
+  }
+}

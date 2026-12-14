@@ -1,0 +1,15 @@
+{
+  "ad_id": "1921_02_220",
+  "author_gender": "unknown",
+  "author_age": 20,
+  "author_location": "Oxon.",
+  "author_attributes": [],
+  "relationship_goal": "correspondence",
+  "partner_preferences": {
+    "gender": "unknown",
+    "age_min": null,
+    "age_max": null,
+    "location": null,
+    "attributes": []
+  }
+}

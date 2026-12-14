@@ -1,0 +1,2 @@
+# Line endings: LF in the repository on every OS (the global core.autocrlf of a Windows computer would change the files otherwise).
+* text=auto eol=lf

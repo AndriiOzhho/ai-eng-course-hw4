@@ -1,0 +1,19 @@
+{
+  "ad_id": "1921_02_138",
+  "author_gender": "male",
+  "author_age": 18,
+  "author_location": "N.B.",
+  "author_attributes": [
+    "lonely",
+    "seaman",
+    "always on the move"
+  ],
+  "relationship_goal": "correspondence",
+  "partner_preferences": {
+    "gender": "female",
+    "age_min": 17,
+    "age_max": 19,
+    "location": null,
+    "attributes": []
+  }
+}

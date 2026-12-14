@@ -1,0 +1,9 @@
+{
+  "ad_id": "1921_02_070",
+  "author_gender": "male",
+  "author_age": 26,
+  "author_location": "Edinburgh",
+  "author_attributes": ["lonely"],
+  "relationship_goal": "acquaintance",
+  "partner_preferences": {"gender": "male", "age_min": 26, "age_max": 26, "location": null, "attributes": []}
+}

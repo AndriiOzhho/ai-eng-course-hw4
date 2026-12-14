@@ -1,0 +1,9 @@
+{
+  "ad_id": "1921_02_058",
+  "author_gender": "male",
+  "author_age": 20,
+  "author_location": "London, W.",
+  "author_attributes": ["clerk"],
+  "relationship_goal": "acquaintance",
+  "partner_preferences": {"gender": "female", "age_min": 18, "age_max": 20, "location": null, "attributes": []}
+}

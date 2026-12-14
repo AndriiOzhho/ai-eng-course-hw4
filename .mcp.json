@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "link-ads": {
+      "type": "stdio",
+      "command": "python",
+      "args": ["src/ads_server.py"],
+      "env": {"ADS_GROUPS": "public"}
+    }
+  }
+}

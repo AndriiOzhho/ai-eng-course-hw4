@@ -1,0 +1,21 @@
+{
+  "ad_id": "1920_12_904",
+  "author_gender": "male",
+  "author_age": null,
+  "author_location": "France",
+  "author_attributes": [
+    "jeune militaire"
+  ],
+  "relationship_goal": "acquaintance",
+  "partner_preferences": {
+    "gender": "male",
+    "age_min": 18,
+    "age_max": 24,
+    "location": null,
+    "attributes": [
+      "Anglais",
+      "affectueux",
+      "sympathetique"
+    ]
+  }
+}

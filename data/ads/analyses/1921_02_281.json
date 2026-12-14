@@ -1,0 +1,25 @@
+{
+  "ad_id": "1921_02_281",
+  "author_gender": "female",
+  "author_age": 28,
+  "author_location": "London, N.",
+  "author_attributes": [
+    "tall",
+    "professional class",
+    "travelled",
+    "independent ideas"
+  ],
+  "relationship_goal": "acquaintance",
+  "partner_preferences": {
+    "gender": "female",
+    "age_min": 22,
+    "age_max": 30,
+    "location": null,
+    "attributes": [
+      "understanding",
+      "affectionate",
+      "educated",
+      "nice appearance"
+    ]
+  }
+}

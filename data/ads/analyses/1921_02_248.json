@@ -1,0 +1,22 @@
+{
+  "ad_id": "1921_02_248",
+  "author_gender": "male",
+  "author_age": 38,
+  "author_location": "Cheltenham",
+  "author_attributes": [
+    "business man"
+  ],
+  "relationship_goal": "acquaintance",
+  "partner_preferences": {
+    "gender": "female",
+    "age_min": 30,
+    "age_max": 30,
+    "location": null,
+    "attributes": [
+      "cultured",
+      "fond of motoring",
+      "fond of music",
+      "fond of dancing"
+    ]
+  }
+}

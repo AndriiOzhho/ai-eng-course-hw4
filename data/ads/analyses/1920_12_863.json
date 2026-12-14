@@ -1,0 +1,26 @@
+{
+  "ad_id": "1920_12_863",
+  "author_gender": "male",
+  "author_age": 24,
+  "author_location": "Terra Del Fuego, Argentine",
+  "author_attributes": [
+    "boundary rider",
+    "bachelor",
+    "educated",
+    "dark hair",
+    "blue eyes",
+    "clean-shaven",
+    "good sport",
+    "very lonely"
+  ],
+  "relationship_goal": "correspondence",
+  "partner_preferences": {
+    "gender": "female",
+    "age_min": 18,
+    "age_max": 27,
+    "location": null,
+    "attributes": [
+      "nice"
+    ]
+  }
+}

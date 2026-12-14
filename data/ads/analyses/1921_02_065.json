@@ -1,0 +1,9 @@
+{
+  "ad_id": "1921_02_065",
+  "author_gender": "male",
+  "author_age": 50,
+  "author_location": "Midlands",
+  "author_attributes": ["married", "ex-Civil Servant", "literary tastes"],
+  "relationship_goal": "acquaintance",
+  "partner_preferences": {"gender": "female", "age_min": null, "age_max": null, "location": null, "attributes": ["refined", "attractive"]}
+}

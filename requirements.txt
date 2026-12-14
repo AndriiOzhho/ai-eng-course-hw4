@@ -1,0 +1,22 @@
+# Python 3.12-3.13 (verified on 3.13). Python 3.15 has no wheels of onnxruntime, which fastembed needs.
+# search (carried over from HW2)
+fastembed>=0.5
+qdrant-client>=1.12
+rank-bm25>=0.2.2
+# network: on some computers the certificate store of Python rejects Hugging Face; src/search.py uses the system store
+truststore>=0.9
+# agent
+openai>=1.40
+pydantic>=2,<3
+python-dotenv>=1,<2
+# MCP server and client
+mcp>=2.3
+# API layer (HW4): 0.135 is the first FastAPI with built-in server-sent events
+fastapi>=0.135
+uvicorn>=0.30
+redis>=5
+prometheus-client>=0.20
+# tests (no network, no money): python -m pytest tests/
+pytest>=8
+fakeredis>=2
+httpx>=0.27

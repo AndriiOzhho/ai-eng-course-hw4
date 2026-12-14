@@ -1,0 +1,9 @@
+{
+  "ad_id": "1921_02_037",
+  "author_gender": "female",
+  "author_age": 29,
+  "author_location": "Salop",
+  "author_attributes": ["good looking", "domesticated", "slight lameness"],
+  "relationship_goal": "acquaintance",
+  "partner_preferences": {"gender": "male", "age_min": 30, "age_max": 40, "location": null, "attributes": ["honourable"]}
+}

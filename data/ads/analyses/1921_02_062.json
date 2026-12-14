@@ -1,0 +1,23 @@
+{
+  "ad_id": "1921_02_062",
+  "author_gender": "female",
+  "author_age": 40,
+  "author_location": "Surrey",
+  "author_attributes": [
+    "professional woman",
+    "fond of books",
+    "fond of theatres",
+    "fond of music",
+    "fond of walking"
+  ],
+  "relationship_goal": "acquaintance",
+  "partner_preferences": {
+    "gender": "male",
+    "age_min": 40,
+    "age_max": 50,
+    "location": null,
+    "attributes": [
+      "genuine"
+    ]
+  }
+}

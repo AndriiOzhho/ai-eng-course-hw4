@@ -1,0 +1,24 @@
+{
+  "ad_id": "1921_02_087",
+  "author_gender": "female",
+  "author_age": 38,
+  "author_location": "B’ham District",
+  "author_attributes": [
+    "unconventional",
+    "brunette",
+    "small daughter",
+    "own home",
+    "fair position"
+  ],
+  "relationship_goal": "paying_guest",
+  "partner_preferences": {
+    "gender": "male",
+    "age_min": null,
+    "age_max": null,
+    "location": null,
+    "attributes": [
+      "nice",
+      "homely"
+    ]
+  }
+}

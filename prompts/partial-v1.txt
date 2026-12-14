@@ -1,0 +1,1 @@
+The limit of this request is reached ({reason}), so no more tools can be called. Answer now, only from the documents already found in this conversation, and cite their chunk ids in square brackets. Start the answer by saying plainly that it is partial because the search was stopped, and name what was not checked. Answer in the language of the user.

@@ -1,0 +1,19 @@
+{
+  "ad_id": "1921_02_225",
+  "author_gender": "female",
+  "author_age": 41,
+  "author_location": "London, N.W.1.",
+  "author_attributes": [
+    "widow"
+  ],
+  "relationship_goal": "acquaintance",
+  "partner_preferences": {
+    "gender": "male",
+    "age_min": null,
+    "age_max": null,
+    "location": null,
+    "attributes": [
+      "superior working man"
+    ]
+  }
+}

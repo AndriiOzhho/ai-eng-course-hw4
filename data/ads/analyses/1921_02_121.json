@@ -1,0 +1,23 @@
+{
+  "ad_id": "1921_02_121",
+  "author_gender": "male",
+  "author_age": 23,
+  "author_location": "Bucks",
+  "author_attributes": [
+    "sailor",
+    "lonely",
+    "musical",
+    "not good looking"
+  ],
+  "relationship_goal": "acquaintance",
+  "partner_preferences": {
+    "gender": "female",
+    "age_min": null,
+    "age_max": null,
+    "location": null,
+    "attributes": [
+      "quiet",
+      "refined"
+    ]
+  }
+}

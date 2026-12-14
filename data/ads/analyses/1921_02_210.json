@@ -1,0 +1,21 @@
+{
+  "ad_id": "1921_02_210",
+  "author_gender": "male",
+  "author_age": 42,
+  "author_location": "Lancs.",
+  "author_attributes": [
+    "bachelor",
+    "dark"
+  ],
+  "relationship_goal": "correspondence",
+  "partner_preferences": {
+    "gender": "female",
+    "age_min": 28,
+    "age_max": 38,
+    "location": "Lancs.",
+    "attributes": [
+      "attractive",
+      "good figure"
+    ]
+  }
+}

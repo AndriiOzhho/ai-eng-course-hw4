@@ -1,0 +1,74 @@
+# Settings of the agent. The search itself (models, fusion, reranking) is configured in src/search.py.
+
+# The model of the agent: tool calling, temperature 0 so that runs of the task set repeat as closely as possible.
+[llm]
+model = "openai/gpt-4o-mini"
+base_url = "https://openrouter.ai/api/v1"
+api_key_env = "OPENROUTER_API_KEY"
+temperature = 0.0
+max_tokens = 1200            # a researcher's answer with several sources needs room
+timeout_s = 30
+max_retries = 2             # retries of the model call itself on timeouts, connection errors, 429 and 5xx
+price_in_per_1m = 0.15      # USD per 1M tokens: OpenAI list price (OpenRouter passes it through)
+price_out_per_1m = 0.60
+
+# The search_corpus tool.
+[search]
+retrieval = "hybrid+rerank"     # the best configuration of HW2 (its results/search_metrics.md)
+groups = ["public"]             # access groups of the user: set by the host, never by the model
+# If the BEST chunk of a query scores below this, the query found nothing (an off-topic query returns no chunks
+# instead of the five nearest ones). Measured on 2026-12-13 on the best chunk: off-topic queries top out at -8.2, the
+# 21 retrieval questions of HW2 start at -6.9. Single chunks are not filtered: a needle in a long chunk may score low.
+# The scale belongs to the reranker: the threshold is applied only with "hybrid+rerank".
+min_score = -7.5
+
+# Limits of one turn. They bound the search: when the next step would not leave room for one more call, the agent
+# stops searching and makes one final call without tools (prompts/partial-*.txt) that answers from what was found.
+# Larger than in a shop chat: a researcher's question takes several searches of chunks of up to 400 tokens, and
+# every call sends the whole history of the turn again.
+[limits]
+max_steps = 8               # model calls, the final summary included
+max_tokens = 60000          # input + output tokens
+max_usd = 0.03
+max_seconds = 120
+tool_timeout_s = 10         # one tool call
+tool_retries = 2            # extra attempts of a read-only tool on timeout / 503 / 429 (never for side effects)
+retry_backoff_s = [0.5, 1.0] # pause before the 1st and the 2nd retry
+max_repeats = 2             # the same tool with the same arguments
+
+# Calls per turn for each tool separately: many searches must not use up the room another tool needs later.
+[limits.tool_calls]
+search_corpus = 12          # 9 Acts and a few reformulations
+list_documents = 2          # the catalogue does not change within a turn
+save_note = 1               # one proposed note per turn
+remember = 2                # proposed preferences per turn
+search_ads = 6              # the ads server (MCP): 38 short ads, a few reformulations are enough
+get_ad = 8
+get_ad_analysis = 4
+
+# Access groups of the users, set by the host (never by the model). The ads server is started with the groups of the
+# user: the texts of the ads are public, the structured analyses of HW1 need "restricted".
+[access]
+default = ["public"]
+
+[access.users]
+archivist = ["public", "restricted"]
+
+# Long-term memory (src/memory.py): a few preferences of every user, kept between sessions after the user's
+# confirmation. Git-ignored: they are personal data. A fact older than ttl_days is not used and is dropped at the next
+# write. history_tokens: the earlier messages of a chat session that go to the model; older ones are dropped whole.
+[memory]
+dir = "output/memory"
+ttl_days = 180
+history_tokens = 4000
+
+# The researcher's notes (save_note): one JSONL file per user. Git-ignored: they are personal data.
+[notes]
+dir = "output/notes"
+
+# Versions of the texts in prompts/ (see prompts/CHANGELOG.md).
+[prompts]
+system = "v5"
+tools = "v4"
+partial = "v1"
+critic = "v3"              # the critic: Acts of several years, ads without citations, remembered language (src/agent.py, Agent.critique)
