@@ -33,6 +33,7 @@ class AskResponse(BaseModel):
     usage: Usage
     pending_action: PendingAction | None = None
     cached: bool = False    # True: an earlier answer to the same question, nothing was spent
+    fallback: bool = False  # True: the main model was unavailable and the spare one answered
 
 
 class JobAccepted(BaseModel):

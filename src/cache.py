@@ -49,6 +49,7 @@ def cacheable(trace: dict) -> bool:
     return (trace["stop"] == "answer" and not trace["partial"] and bool(trace["answer"])
             and not trace.get("pending_action")
             and not trace.get("pii")
+            and not trace.get("fallback")       # the key names the main model: do not serve the spare one's answer
             and all(call["status"] == "ok" for call in calls)
             and not trace.get("critic", {}).get("skipped"))       # a rule of the critic was left unchecked
 

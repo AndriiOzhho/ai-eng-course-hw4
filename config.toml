@@ -8,9 +8,23 @@ api_key_env = "OPENROUTER_API_KEY"
 temperature = 0.0
 max_tokens = 1200            # a researcher's answer with several sources needs room
 timeout_s = 30
-max_retries = 2             # retries of the model call itself on timeouts, connection errors, 429 and 5xx
+max_retries = 1             # retries on timeouts, connection errors, 429 and 5xx; then the spare model is asked
 price_in_per_1m = 0.15      # USD per 1M tokens: OpenAI list price (OpenRouter passes it through)
 price_out_per_1m = 0.60
+
+# The spare model: asked when the main one is unavailable (timeout, connection error, 429, 5xx). Its share of the
+# task set was measured in HW3. Both are behind the same OpenRouter account: if that is down, the API answers 503.
+[llm_fallback]
+model = "anthropic/claude-haiku-5.5"
+base_url = "https://openrouter.ai/api/v1"
+api_key_env = "OPENROUTER_API_KEY"
+# no `temperature`: this model does not accept the parameter
+max_tokens = 2000
+timeout_s = 30
+max_retries = 1
+price_in_per_1m = 0.10      # USD per 1M tokens: OpenRouter list of 2026-12-09
+price_out_per_1m = 0.50
+extra_body = { reasoning = { enabled = false } }    # hidden reasoning would eat the answer's tokens
 
 # The search_corpus tool.
 [search]

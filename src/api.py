@@ -34,7 +34,7 @@ import jobs
 import quota
 from agent import Agent, Session, save_trace
 from alerts import ModelFailureAlert
-from llm import ROOT, find_env, load_config
+from llm import ROOT, FallbackLLM, find_env, load_config
 from metrics import Metrics
 from pii import mask
 from schemas import (AskRequest, AskResponse, ConfirmRequest, ConfirmResponse, JobAccepted, JobStatus, PendingAction,
@@ -91,6 +91,9 @@ class ApiSettings:
 
 SETTINGS = ApiSettings(**load_config().get("api", {}))
 
+MODEL_DOWN = "The language model is unavailable at the moment. Please try again later."
+RETRY_AFTER_S = 30
+
 
 class Observer:
     """Around every request: one trace id (in the log, in the trace of the agent and in the X-Trace-Id header), one
@@ -138,6 +141,16 @@ class Observer:
                 finish()
 
 
+def watch(app: FastAPI, llm) -> None:
+    """Connect the model to the counters and the alert. The alert watches the main model only: answers of the spare
+    one must not hide that the main one is down."""
+    if isinstance(llm, FallbackLLM):
+        llm.primary.on_attempt = watch_model(app)
+        llm.fallback.on_attempt = app.state.metrics.model_call
+    else:
+        llm.on_attempt = watch_model(app)
+
+
 def watch_model(app: FastAPI):
     """What the model client calls after every attempt: the counters and the alert."""
     def on_attempt(failure: str | None) -> None:
@@ -171,7 +184,7 @@ async def lifespan(app: FastAPI):
         log.warning("API_KEYS is empty: every request will be refused (see .env.example)")
     agent = await asyncio.to_thread(Agent.from_config)      # starts the MCP server: blocking
     await asyncio.to_thread(agent.prepare)
-    agent.llm.on_attempt = watch_model(app)
+    watch(app, agent.llm)
     app.state.agent = agent
     app.state.redis = aioredis.Redis.from_url(os.getenv("REDIS_URL", "redis://localhost:6379/0"),
                                               decode_responses=True, socket_connect_timeout=2, socket_timeout=5)
@@ -289,6 +302,9 @@ async def answer(app: FastAPI, agent: Agent, admission: Admission, question: str
                             admission.settings.cache_ttl_s)
     except RedisError as e:             # the answer is already paid for: give it to the user
         log.error("Redis failed after an answer: %s", e)
+    if trace["stop"].startswith("llm_error") and not trace["sources"]:
+        # no model answered and there is nothing to show: say when to come back, not "200 OK" and not 500
+        raise HTTPException(status_code=503, headers={"Retry-After": str(RETRY_AFTER_S)}, detail=MODEL_DOWN)
     return response
 
 
@@ -296,7 +312,7 @@ def response_of(trace: dict) -> AskResponse:
     pending = trace.get("pending_action")
     return AskResponse(
         trace_id=trace["trace_id"], answer=trace["answer"] or "", sources=trace["sources"],
-        partial=trace["partial"], stop=trace["stop"],
+        partial=trace["partial"], stop=trace["stop"], fallback=trace.get("fallback", False),
         usage=Usage(tokens_in=trace["tokens_in"], tokens_out=trace["tokens_out"], usd=trace["usd"],
                     seconds=trace["seconds"]),
         pending_action=PendingAction(id=pending["id"], tool=pending["tool"], summary=pending["summary"])
@@ -351,6 +367,8 @@ async def ask_stream(body: AskRequest, request: Request, admission: Admission = 
         if response.answer[len(shown):]:
             yield ServerSentEvent(event="token", data={"text": response.answer[len(shown):]})
         yield ServerSentEvent(event="done", data=response.model_dump())
+    except HTTPException as e:              # the status 200 is already sent: the 503 becomes an event
+        yield ServerSentEvent(event="error", data={"message": e.detail, "retry_after": RETRY_AFTER_S})
     except Exception:                       # noqa: BLE001 - the status 200 is already sent: say it as an event
         log.exception("the stream failed")
         yield ServerSentEvent(event="error", data={"message": "The request failed. Please try again."})
@@ -371,6 +389,8 @@ async def run_job(app: FastAPI, agent: Agent, admission: Admission, question: st
         failed = response.stop.startswith("llm_error")
         await jobs.update(admission.redis, job_id, ttl, status="failed" if failed else "done",
                           result=response.model_dump(), error="The model was unavailable." if failed else None)
+    except HTTPException as e:
+        await jobs.update(admission.redis, job_id, ttl, status="failed", error=e.detail)
     except Exception:                   # noqa: BLE001 - nobody waits for this call: the status is the only report
         log.exception("job %s failed", job_id)
         await jobs.update(admission.redis, job_id, ttl, status="failed", error="The job failed. Please try again.")

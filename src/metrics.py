@@ -45,6 +45,7 @@ class Metrics:
         self.cost = counter("agent_cost_usd", "Money spent on the model, USD")
         self.budget_used = gauge("agent_budget_used_ratio", "Share of today's budget used", ["user"])
         self.jobs_unfinished = gauge("agent_jobs_unfinished", "Background jobs queued or running")
+        self.fallbacks = counter("agent_fallback_turns", "Turns in which the spare model answered")
 
     def model_call(self, failure: str | None) -> None:
         """One attempt to call the model; `failure` is its kind, None for a reply."""
@@ -54,6 +55,8 @@ class Metrics:
 
     def turn(self, trace: dict) -> None:
         self.turns.labels(trace["stop"].split(":")[0]).inc()
+        if trace.get("fallback"):
+            self.fallbacks.inc()
         for event in trace.get("guardrails", []):
             self.guardrail_blocks.labels(f"{event['rail']}:{event['rule']}").inc()
         for kind in trace.get("pii", []):

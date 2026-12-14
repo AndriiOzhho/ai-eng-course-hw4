@@ -28,7 +28,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from llm import ROOT, LLMClient, Reply, describe, load_config
+from llm import ROOT, Reply, build_model, describe, load_config
 from faults import TRANSIENT, FaultInjector
 from guard import BLOCKED_ANSWER, check_question, clean_answer, clean_document, note_unknown_citations
 from pii import mask
@@ -251,7 +251,8 @@ class Agent:
             info["mcp"] = f"link-ads unavailable: {type(e).__name__}: {e}"
             print(f"WARNING: the ads server did not start ({type(e).__name__}: {e}); working without the ads",
                   file=sys.stderr)
-        return cls(llm=llm or LLMClient(cfg["llm"]),
+        # the faults of the models are their own: the task set replaces the faults of the tools for every task
+        return cls(llm=llm or build_model(cfg, FaultInjector.from_env()),
                    system=(PROMPTS / f"system-{versions['system']}.txt").read_text(encoding="utf-8"),
                    partial_prompt=(PROMPTS / f"partial-{versions['partial']}.txt").read_text(encoding="utf-8"),
                    critic_prompt=(PROMPTS / f"critic-{versions['critic']}.txt").read_text(encoding="utf-8")
@@ -609,10 +610,12 @@ class Agent:
         trace["tokens_in"] += reply.input_tokens
         trace["tokens_out"] += reply.output_tokens
         trace["usd"] += reply.cost_usd
+        if reply.fallback:
+            trace["fallback"] = True            # at least one step was answered by the spare model
         step = {"n": len(trace["steps"]) + 1, "kind": kind, "tokens_in": reply.input_tokens,
                 "tokens_out": reply.output_tokens, "usd": round(reply.cost_usd, 6),
                 "seconds": round(reply.latency_s, 2), "attempts": reply.attempts,
-                "finish": reply.finish_reason, "tool_calls": []}
+                "finish": reply.finish_reason, "fallback": reply.fallback, "tool_calls": []}
         trace["steps"].append(step)
         return step
 

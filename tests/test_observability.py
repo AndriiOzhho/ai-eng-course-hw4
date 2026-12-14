@@ -148,7 +148,7 @@ def test_one_failure_among_many_replies_stays_quiet(tmp_path):
     assert not (tmp_path / "alerts.jsonl").exists()
 
 
-def test_a_provider_that_is_down_raises_the_alert(tmp_path, monkeypatch):
+def test_a_provider_that_is_down_raises_the_alert(tmp_path):
     class Completions:
         async def create(self, **request):
             response = httpx.Response(503, request=httpx.Request("POST", "http://provider"))
@@ -156,7 +156,6 @@ def test_a_provider_that_is_down_raises_the_alert(tmp_path, monkeypatch):
 
     model = LLMClient(LLMConfig(model="m", base_url="http://provider", max_retries=0))
     model._client = type("Stub", (), {"chat": type("Chat", (), {"completions": Completions()})})
-    monkeypatch.setattr(api.app.state, "alert", ModelFailureAlert(tmp_path / "alerts.jsonl"))
     model.on_attempt = api.watch_model(api.app)                             # what the lifespan does
     agent = scripted([])
     agent.llm = model

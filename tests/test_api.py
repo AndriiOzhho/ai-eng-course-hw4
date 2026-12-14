@@ -36,11 +36,12 @@ class StreamingFakeLLM(FakeLLM):
 
 
 @pytest.fixture(autouse=True)
-def clean(monkeypatch):
+def clean(monkeypatch, tmp_path):
     monkeypatch.setenv("API_KEYS", "key-r:researcher,key-a:archivist")
     monkeypatch.setattr(api, "save_trace", lambda trace: None)          # tests write nothing into output/
     api.app.state.actions = api.PendingActions()
     api.app.state.metrics = api.Metrics()                               # counters start from zero
+    api.app.state.alert = api.ModelFailureAlert(tmp_path / "alerts.jsonl")
     use_redis(fakeredis.FakeServer())                                   # a new, empty Redis for every test
     api.app.dependency_overrides[api.get_settings] = lambda: api.ApiSettings(requests_per_minute=1000)
     yield
@@ -132,10 +133,17 @@ def test_the_key_decides_the_access_groups(headers, groups, monkeypatch):
     assert traces[0]["groups"] == groups
 
 
-def test_a_model_that_is_down_gives_a_clear_answer_not_500():
+def test_a_model_that_is_down_gives_503_not_500():
     agent = scripted([ConnectionError("down")])
     response = client_for(agent).post("/ask", json={"question": "q"}, headers=KEY)
-    assert response.status_code == 200 and response.json()["partial"]
+    assert response.status_code == 503 and response.headers["Retry-After"]
+    assert "try again later" in response.json()["detail"]
+
+
+def test_a_model_lost_after_the_search_still_gives_the_sources():
+    agent = scripted([reply(calls=[search_call()]), ConnectionError("down")])
+    body = client_for(agent).post("/ask", json={"question": "q"}, headers=KEY).json()
+    assert body["partial"] and body["stop"].startswith("llm_error") and "law/a#1" in body["answer"]
 
 
 # ---------------------------------------------------------------- the stream

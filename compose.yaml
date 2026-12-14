@@ -10,6 +10,7 @@ services:
     env_file: .env
     environment:
       REDIS_URL: redis://redis:6379/0
+      FAULTS: ${FAULTS:-}            # empty normally; "llm:503" makes the main model fail on purpose
     volumes:
       - agent-output:/app/output    # traces, notes and memory survive a new container
     depends_on:

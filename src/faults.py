@@ -4,6 +4,8 @@
     FAULTS=search_corpus:503                # every call answers 503
     FAULTS=search_corpus:timeout,list_documents:schema
     FAULTS=search_corpus:slow               # every call really takes longer than the tool timeout
+    FAULTS=llm:503                          # the main model is down: the spare one answers
+    FAULTS=llm:503,llm_fallback:503         # both are down: the API answers 503 "try again later"
 
 Kinds:
     timeout     the call does not finish in time (raised at once, so that a test does not wait for real)
@@ -77,6 +79,11 @@ class FaultInjector:
         if fault.remaining is not None:
             fault.remaining -= 1
         return fault
+
+    def take(self, target: str, kinds: tuple) -> str | None:
+        """The kind of fault `target` should fail with now, or None (for targets that are not tools: the models)."""
+        fault = self._active(target, kinds)
+        return fault.kind if fault else None
 
     def call(self, tool: str, backend, args):
         """Run backend(args) for `tool`, with the configured fault, if any."""
