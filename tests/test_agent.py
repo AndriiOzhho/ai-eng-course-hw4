@@ -33,7 +33,7 @@ class FakeLLM:
         self.config = FakeConfig()
         self.calls = []
 
-    def chat(self, messages, tools=None):
+    async def chat(self, messages, tools=None):
         self.calls.append({"messages": list(messages), "tools": tools})     # a copy: the agent appends later
         reply = self.replies.pop(0)
         if isinstance(reply, Exception):

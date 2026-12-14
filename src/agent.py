@@ -3,8 +3,10 @@
     agent = Agent.from_config()
     result = agent.turn("researcher-1", "What did section 11 of the 1885 Act make a crime?", Session())
 
-The core knows nothing about the console: the CLI (main.py) and later other front ends call turn() and show the
-result. Every failure of a tool becomes a text the model reads ("ERROR: ..."), never an exception of the agent.
+The core knows nothing about the console or the web: an async front end awaits aturn(), a synchronous one (the CLI,
+the task set) calls turn(). The model is called with the async client; a tool blocks, so it runs in a thread and the
+event loop stays free for other requests. Every failure of a tool becomes a text the model reads ("ERROR: ..."),
+never an exception of the agent.
 
 Limits (config.toml [limits]) are checked before every model call. They bound the *search*: when the next search
 step would not leave room for one more call, the agent stops searching and makes one final call without tools that
@@ -13,6 +15,7 @@ at once) every call is checked too: the quota of its tool and the time left; a c
 model is told so. An answer cut by the output limit is marked as partial, not passed off as complete.
 """
 
+import asyncio
 import json
 import re
 import sys
@@ -208,6 +211,7 @@ class Agent:
         self.critic = critic_parts(critic_prompt) if critic_prompt else {}
         self.memory = memory                    # MemoryStore: long-term facts about the user (None = no memory)
         self.history_tokens = history_tokens    # budget of the earlier messages of the session
+        self._runner: asyncio.Runner | None = None      # the event loop of turn(), made on first use
 
     @classmethod
     def from_config(cls, llm=None) -> "Agent":
@@ -316,6 +320,14 @@ class Agent:
     # -- one turn
 
     def turn(self, user_id: str, question: str, session: Session | None = None) -> dict:
+        """aturn() for synchronous callers. All calls share one event loop: the connections of the async model
+        client belong to the loop that opened them, so a new loop per call would break the second call."""
+        if self._runner is None:
+            self._runner = asyncio.Runner()
+        return self._runner.run(self.aturn(user_id, question, session))
+
+    async def aturn(self, user_id: str, question: str, session: Session | None = None) -> dict:
+        """One question: the model and the tools in a loop until an answer. Returns the trace of the turn."""
         session = session or Session()
         started = time.perf_counter()
         messages = [{"role": "system", "content": self.system}]
@@ -343,10 +355,10 @@ class Agent:
         while True:
             reason = self.stop_reason(trace, next_input, time.perf_counter() - started)
             if reason:
-                self.finish_partial(messages, trace, reason, started)
+                await self.finish_partial(messages, trace, reason, started)
                 break
             try:
-                reply = self.llm.chat(messages, self.specs)
+                reply = await self.llm.chat(messages, self.specs)
             except Exception as e:      # noqa: BLE001 - the model is unreachable even after its retries
                 trace["stop"], trace["partial"] = f"llm_error: {type(e).__name__}", True
                 trace["answer"] = self.fallback_answer(trace)
@@ -359,7 +371,7 @@ class Agent:
                     trace["stop"], trace["partial"] = "max_output_tokens", True
                     trace["answer"] = self.mark_cut(reply.content)
                 else:
-                    self.critique(messages, trace, next_input + reply.output_tokens, started, user_id)
+                    await self.critique(messages, trace, next_input + reply.output_tokens, started, user_id)
                 break
             added = 0
             for call in reply.tool_calls:
@@ -378,9 +390,9 @@ class Agent:
                         used[call.name] = used.get(call.name, 0) + 1
                         trace["pending_action"] = session.pending
                 else:
-                    status, result, seconds = execute(call.name, call.arguments, tools,
-                                                      self.limits.tool_timeout_s, self.limits.tool_retries,
-                                                      self.limits.retry_backoff_s)
+                    status, result, seconds = await asyncio.to_thread(
+                        execute, call.name, call.arguments, tools, self.limits.tool_timeout_s,
+                        self.limits.tool_retries, self.limits.retry_backoff_s)
                     used[call.name] = used.get(call.name, 0) + 1
                 step["tool_calls"].append({"name": call.name, "arguments": call.arguments, "status": status,
                                            "seconds": round(seconds, 2), "attempts": result.attempts,
@@ -486,8 +498,8 @@ class Agent:
         wanted = self.memory.facts(user_id).get("language") if self.memory else None
         return wanted if wanted and answer and language_of(answer) != wanted else None
 
-    def critique(self, messages: list[dict], trace: dict, next_input: int, started: float,
-                 user_id: str = "") -> None:
+    async def critique(self, messages: list[dict], trace: dict, next_input: int, started: float,
+                       user_id: str = "") -> None:
         """At most one revision of the answer, when a rule of the critic finds a gap: Acts of one year cited while
         Acts of other years were found, or ads used without citations. All gaps go into one note, so the rules do
         not compete for calls. No tools: the answer is rewritten from what was already found. Skipped when the
@@ -520,7 +532,7 @@ class Agent:
             notes.append(self.critic["end"])
         note = "\n\n".join(notes)
         try:
-            reply = self.llm.chat(messages + [{"role": "system", "content": note}], tools=None)
+            reply = await self.llm.chat(messages + [{"role": "system", "content": note}], tools=None)
         except Exception:               # noqa: BLE001 - the first answer stays
             trace["critic"]["skipped"] = "llm_error"
             return
@@ -540,7 +552,7 @@ class Agent:
         trace["steps"].append(step)
         return step
 
-    def finish_partial(self, messages: list[dict], trace: dict, reason: str, started: float) -> None:
+    async def finish_partial(self, messages: list[dict], trace: dict, reason: str, started: float) -> None:
         """The limit is reached: one call without tools, answering from what was found, marked as partial."""
         trace["stop"], trace["partial"] = reason, True
         if time.perf_counter() - started > self.limits.max_seconds - 1:
@@ -548,7 +560,7 @@ class Agent:
             return
         note = self.partial_prompt.format(reason=reason)
         try:
-            reply = self.llm.chat(messages + [{"role": "system", "content": note}], tools=None)
+            reply = await self.llm.chat(messages + [{"role": "system", "content": note}], tools=None)
         except Exception:               # noqa: BLE001
             trace["answer"] = self.fallback_answer(trace)
             return

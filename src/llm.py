@@ -3,8 +3,11 @@
 One call = the messages and the tool specs in, the model's message out (text and/or tool calls), with the tokens,
 the price and the time. Timeouts, connection errors, 429 and 5xx of the model are retried with exponential backoff;
 other errors (bad request, wrong key, unknown model) fail at once.
+
+The client is asynchronous: while one request waits for the model, the server answers the others.
 """
 
+import asyncio
 import os
 import time
 import tomllib
@@ -13,7 +16,7 @@ from pathlib import Path
 
 import openai
 from dotenv import load_dotenv
-from openai import OpenAI
+from openai import AsyncOpenAI
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = ROOT / "config.toml"
@@ -87,9 +90,9 @@ class LLMClient:
             if not key:
                 raise SystemExit(f"{config.api_key_env} is missing: copy .env.example to .env and set it")
         # max_retries=0: the retries are ours, so that every attempt is counted in Reply.attempts
-        self._client = OpenAI(base_url=config.base_url, api_key=key, timeout=config.timeout_s, max_retries=0)
+        self._client = AsyncOpenAI(base_url=config.base_url, api_key=key, timeout=config.timeout_s, max_retries=0)
 
-    def chat(self, messages: list[dict], tools: list[dict] | None = None) -> Reply:
+    async def chat(self, messages: list[dict], tools: list[dict] | None = None) -> Reply:
         c = self.config
         extra = {} if c.temperature is None else {"temperature": c.temperature}
         if tools:
@@ -97,12 +100,12 @@ class LLMClient:
         start = time.perf_counter()
         for attempt in range(1, c.max_retries + 2):
             try:
-                r = self._client.chat.completions.create(model=c.model, messages=messages, max_tokens=c.max_tokens,
-                                                         **extra)
+                r = await self._client.chat.completions.create(model=c.model, messages=messages,
+                                                               max_tokens=c.max_tokens, **extra)
             except RETRYABLE:
                 if attempt > c.max_retries:
                     raise
-                time.sleep(2 ** (attempt - 1))                  # 1 s, 2 s, ...
+                await asyncio.sleep(2 ** (attempt - 1))         # 1 s, 2 s, ...
                 continue
             message = r.choices[0].message
             calls = [ToolCall(id=t.id, name=t.function.name, arguments=t.function.arguments or "")
