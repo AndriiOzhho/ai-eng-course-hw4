@@ -24,6 +24,13 @@ CONFIG_PATH = ROOT / "config.toml"
 RETRYABLE = (openai.APITimeoutError, openai.APIConnectionError, openai.RateLimitError, openai.InternalServerError)
 
 
+def failure_kind(error: Exception) -> str:
+    """A short name of a failed attempt, for the metrics."""
+    kinds = ((openai.RateLimitError, "rate_limit_429"), (openai.APITimeoutError, "timeout"),
+             (openai.APIConnectionError, "connection"), (openai.InternalServerError, "server_5xx"))
+    return next((name for kind, name in kinds if isinstance(error, kind)), "other")
+
+
 @dataclass(frozen=True)
 class LLMConfig:
     model: str
@@ -81,6 +88,7 @@ class Reply:
 class LLMClient:
     def __init__(self, config: LLMConfig):
         self.config = config
+        self.on_attempt = None          # on_attempt(failure kind or None): the server counts attempts and failures
         key = "not-needed"
         if config.api_key_env:
             env = find_env()
@@ -114,11 +122,16 @@ class LLMClient:
                     content, calls, finish, usage = await self._complete(request)
                 else:
                     content, calls, finish, usage = await self._stream(request, forward)
-            except RETRYABLE:
+            except RETRYABLE as e:
+                self._report(failure_kind(e))
                 if attempt > c.max_retries or sent:
                     raise
                 await asyncio.sleep(2 ** (attempt - 1))         # 1 s, 2 s, ...
                 continue
+            except Exception as e:                              # a wrong key, a broken stream: not retried
+                self._report(failure_kind(e))
+                raise
+            self._report(None)
             tokens_in = usage.prompt_tokens if usage else 0
             tokens_out = usage.completion_tokens if usage else 0
             return Reply(content=content, tool_calls=calls, finish_reason=finish,
@@ -126,6 +139,10 @@ class LLMClient:
                          cost_usd=(tokens_in * c.price_in_per_1m + tokens_out * c.price_out_per_1m) / 1_000_000,
                          latency_s=time.perf_counter() - start, attempts=attempt)
         raise AssertionError("unreachable")
+
+    def _report(self, failure: str | None) -> None:
+        if self.on_attempt:
+            self.on_attempt(failure)
 
     async def _complete(self, request: dict):
         """(text, tool calls, finish reason, usage) of a reply received in one piece."""

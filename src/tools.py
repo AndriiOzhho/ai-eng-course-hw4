@@ -15,6 +15,8 @@ import csv
 import hashlib
 import json
 import re
+import threading
+import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -103,6 +105,7 @@ class ToolResult:
     sources: list[str] = field(default_factory=list)    # chunk ids shown to the model (for citation checks)
     attempts: int = 1                           # calls made, retries included (set by the agent)
     error_kind: str | None = None               # unavailable / format / timeout / ... (set by the agent)
+    stages: dict = field(default_factory=dict)  # seconds inside the tool, for the trace (the search: two stages)
 
 
 class ToolFormatError(Exception):
@@ -181,6 +184,7 @@ class SearchCorpus:
         self.faults = faults or FaultInjector()
         self._index = None                      # built by prepare() before the first call
         self._search = None
+        self._timing = threading.local()        # the calls of concurrent requests run in different threads
 
     def prepare(self) -> None:
         """One-time set-up: the heavy imports (onnxruntime) and the index (embeddings, a few seconds). The agent
@@ -189,16 +193,35 @@ class SearchCorpus:
         self._search = S
         if self._index is None:
             self._index = S.Index(S.load_chunks("chunks.jsonl") + extra_chunks())
+            self._time_the_reranker()
+
+    def _time_the_reranker(self) -> None:
+        """Measure the reranker apart from the retrieval without editing search.py (copied from HW2)."""
+        rerank = self._index.rerank
+
+        def timed(*args, **kwargs):
+            started = time.perf_counter()
+            try:
+                return rerank(*args, **kwargs)
+            finally:
+                self._timing.rerank = time.perf_counter() - started
+
+        self._index.rerank = timed
 
     def fetch(self, args: SearchArgs) -> dict:
         if self._search is None:                # called directly, without the agent: set up here
             self.prepare()
         S = self._search
+        self._timing.rerank = 0.0
+        started = time.perf_counter()
         hits = self._index.search(self.retrieval, args.query, S.Filters(groups=self.groups), args.k)
+        self._timing.stages = {"retrieval": time.perf_counter() - started - self._timing.rerank,
+                               "rerank": self._timing.rerank}
         fields = ("chunk_id", "section", "doc_type", "date", "text")
         return {"hits": [{**{f: h["chunk"][f] for f in fields}, "score": h["score"]} for h in hits]}
 
     def __call__(self, args: SearchArgs) -> ToolResult:
+        self._timing.stages = {}
         data = validated(SearchResponse, self.faults.call(self.name, self.fetch, args), self.name)
         hits = data.hits
         # The threshold was measured on the best chunk of a query (off-topic tops out at -8.2, real questions start
@@ -213,7 +236,7 @@ class SearchCorpus:
         for h in hits:
             text = re.sub(r"\s+", " ", h.text).strip()
             lines.append(f"[{h.chunk_id}] {h.section} ({h.doc_type}, {h.date or 'no date'}): {text}")
-        return ToolResult("\n\n".join(lines), [h.chunk_id for h in hits])
+        return ToolResult("\n\n".join(lines), [h.chunk_id for h in hits], stages=self._timing.stages)
 
 
 # ---------------------------------------------------------------- list_documents

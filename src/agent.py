@@ -328,7 +328,8 @@ class Agent:
             self._runner = asyncio.Runner()
         return self._runner.run(self.aturn(user_id, question, session))
 
-    async def aturn(self, user_id: str, question: str, session: Session | None = None, on_event=None) -> dict:
+    async def aturn(self, user_id: str, question: str, session: Session | None = None, on_event=None,
+                    trace_id: str | None = None) -> dict:
         """One question: the model and the tools in a loop until an answer. Returns the trace of the turn.
 
         `on_event(name, data)` (async) follows the turn while it runs: "step" after every tool call, "token" for the
@@ -342,7 +343,7 @@ class Agent:
             messages.append({"role": "system", "content": note})
         history, dropped = trim_history(session.history, self.history_tokens)
         messages += [*history, {"role": "user", "content": question}]
-        trace = {"trace_id": uuid.uuid4().hex, "user": user_id, "question": question, "answer": None, "stop": None, "partial": False,
+        trace = {"trace_id": trace_id or uuid.uuid4().hex, "user": user_id, "question": question, "answer": None, "stop": None, "partial": False,
                  "steps": [], "sources": [], "tokens_in": 0, "tokens_out": 0, "usd": 0.0, "seconds": 0.0,
                  "started_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), **self.info}
         tools = self.tools_for(user_id)
@@ -412,7 +413,9 @@ class Agent:
                 step["tool_calls"].append({"name": call.name, "arguments": call.arguments, "status": status,
                                            "seconds": round(seconds, 2), "attempts": result.attempts,
                                            "error_kind": result.error_kind, "sources": result.sources,
-                                           "result": result.text[:300]})
+                                           "result": result.text[:300],
+                                           **({"stages": {k: round(v, 3) for k, v in result.stages.items()}}
+                                              if result.stages else {})})
                 for source in result.sources:
                     if source not in trace["sources"]:
                         trace["sources"].append(source)
@@ -425,6 +428,7 @@ class Agent:
         self.mark_skipped(trace)
         trace["seconds"] = round(time.perf_counter() - started, 2)
         trace["usd"] = round(trace["usd"], 6)
+        trace["stages"] = stage_seconds(trace)
         if trace["answer"]:
             session.history += [{"role": "user", "content": question},
                                 {"role": "assistant", "content": trace["answer"]}]
@@ -619,6 +623,16 @@ class Agent:
         found = "\n".join(f"- [{s}]" for s in trace["sources"]) or "- nothing yet"
         return (f"The request was stopped ({trace['stop']}) before an answer was written. "
                 f"Sources found so far:\n{found}")
+
+
+def stage_seconds(trace: dict) -> dict[str, float]:
+    """Where the time of a turn went. "tools" is every tool call without the two stages of the search."""
+    calls = [call for step in trace["steps"] for call in step["tool_calls"]]
+    stages = {"model": sum(step["seconds"] for step in trace["steps"]),
+              "retrieval": sum(call.get("stages", {}).get("retrieval", 0.0) for call in calls),
+              "rerank": sum(call.get("stages", {}).get("rerank", 0.0) for call in calls)}
+    stages["tools"] = max(sum(call["seconds"] for call in calls) - stages["retrieval"] - stages["rerank"], 0.0)
+    return {name: round(seconds, 3) for name, seconds in stages.items()}
 
 
 def trim_history(history: list[dict], budget: int) -> tuple[list[dict], int]:

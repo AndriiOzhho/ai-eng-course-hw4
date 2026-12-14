@@ -73,6 +73,12 @@ daily_usd_per_key = 1.0     # [limits] max_usd is set aside before a request and
 cache_ttl_s = 3600          # how long an answer may be served again
 job_ttl_s = 86400           # how long the status of a background job is kept
 
+# The alert of the service (src/alerts.py): the share of failed attempts to call the model in a sliding window.
+[alerts]
+window_s = 300
+min_calls = 5           # fewer attempts than this say nothing
+ratio = 0.2
+
 # Versions of the texts in prompts/ (see prompts/CHANGELOG.md).
 [prompts]
 system = "v5"

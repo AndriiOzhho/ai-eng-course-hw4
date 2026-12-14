@@ -12,9 +12,11 @@ counters, the cached answers and the background jobs.
 
 import asyncio
 import hashlib
+import json
 import logging
 import os
 import secrets
+import time
 import uuid
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -23,7 +25,7 @@ from datetime import datetime, timezone
 import redis.asyncio as aioredis
 from dotenv import load_dotenv
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from redis.exceptions import RedisError
 
@@ -31,7 +33,9 @@ import cache
 import jobs
 import quota
 from agent import Agent, Session, save_trace
-from llm import find_env, load_config
+from alerts import ModelFailureAlert
+from llm import ROOT, find_env, load_config
+from metrics import Metrics
 from schemas import (AskRequest, AskResponse, ConfirmRequest, ConfirmResponse, JobAccepted, JobStatus, PendingAction,
                      Usage)
 
@@ -67,9 +71,10 @@ class Caller:
     key_id: str         # a hash of the key: what Redis counts by, so that the key itself is not stored there
 
 
-def current_caller(x_api_key: str = Header(default="")) -> Caller:
+def current_caller(request: Request, x_api_key: str = Header(default="")) -> Caller:
     for key, user in api_keys().items():
         if secrets.compare_digest(key.encode(), x_api_key.encode()):
+            request.state.user = user                       # for the log of the request
             return Caller(user, hashlib.sha256(key.encode()).hexdigest()[:16])
     raise HTTPException(status_code=401, detail="Unknown or missing X-API-Key")
 
@@ -84,6 +89,60 @@ class ApiSettings:
 
 
 SETTINGS = ApiSettings(**load_config().get("api", {}))
+
+
+class Observer:
+    """Around every request: one trace id (in the log, in the trace of the agent and in the X-Trace-Id header), one
+    line of JSON in the log and the numbers of the request. Plain ASGI, so that a stream is timed to its last byte and
+    a background job is not counted into the request that started it."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        metrics: Metrics = scope["app"].state.metrics
+        state = scope.setdefault("state", {})
+        state["trace_id"] = uuid.uuid4().hex
+        started, status, finished = time.perf_counter(), 500, False
+
+        def finish():
+            nonlocal finished
+            finished = True
+            seconds = time.perf_counter() - started
+            route = scope.get("route")                      # the template ("/jobs/{job_id}"), not the path
+            endpoint = getattr(route, "path", "unmatched")
+            metrics.in_progress.dec()
+            metrics.requests.labels(endpoint, str(status)).inc()
+            metrics.request_seconds.labels(endpoint).observe(seconds)
+            log.info(json.dumps({"trace_id": state["trace_id"], "method": scope["method"], "endpoint": endpoint,
+                                 "status": status, "seconds": round(seconds, 3), "user": state.get("user")}))
+
+        async def observed_send(message):
+            nonlocal status
+            if message["type"] == "http.response.start":
+                status = message["status"]
+                message = {**message, "headers": [*message["headers"],
+                                                  (b"x-trace-id", state["trace_id"].encode())]}
+            await send(message)
+            if message["type"] == "http.response.body" and not message.get("more_body"):
+                finish()
+
+        metrics.in_progress.inc()
+        try:
+            await self.app(scope, receive, observed_send)
+        finally:
+            if not finished:                                # the client left or the app broke
+                finish()
+
+
+def watch_model(app: FastAPI):
+    """What the model client calls after every attempt: the counters and the alert."""
+    def on_attempt(failure: str | None) -> None:
+        app.state.metrics.model_call(failure)
+        app.state.alert.record(failure is None)
+    return on_attempt
 
 
 def get_settings() -> ApiSettings:
@@ -111,6 +170,7 @@ async def lifespan(app: FastAPI):
         log.warning("API_KEYS is empty: every request will be refused (see .env.example)")
     agent = await asyncio.to_thread(Agent.from_config)      # starts the MCP server: blocking
     await asyncio.to_thread(agent.prepare)
+    agent.llm.on_attempt = watch_model(app)
     app.state.agent = agent
     app.state.redis = aioredis.Redis.from_url(os.getenv("REDIS_URL", "redis://localhost:6379/0"),
                                               decode_responses=True, socket_connect_timeout=2, socket_timeout=5)
@@ -127,6 +187,9 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="The Link archive agent", lifespan=lifespan)
 app.state.actions = PendingActions()
+app.state.metrics = Metrics()
+app.state.alert = ModelFailureAlert(ROOT / "output" / "alerts.jsonl", **load_config().get("alerts", {}))
+app.add_middleware(Observer)
 
 
 @app.exception_handler(RedisError)
@@ -135,6 +198,21 @@ async def redis_is_down(request: Request, error: RedisError):
     log.error("Redis failed: %s", error)
     return JSONResponse(status_code=503, headers={"Retry-After": "10"},
                         content={"detail": "The service cannot check its limits right now. Please try again later."})
+
+
+def trace_id_of(request) -> str | None:
+    """The id Observer gave to this request: the trace of the agent carries the same one."""
+    return getattr(getattr(request, "state", None), "trace_id", None)
+
+
+@app.get("/metrics")
+async def metrics_page(request: Request, caller: Caller = Depends(current_caller), redis=Depends(get_redis)):
+    metrics: Metrics = request.app.state.metrics
+    try:
+        metrics.jobs_unfinished.set(await redis.scard(jobs.UNFINISHED))
+    except RedisError:
+        metrics.jobs_unfinished.set(float("nan"))       # unknown is not zero; the other numbers are still useful
+    return Response(metrics.exposition(), media_type="text/plain; version=0.0.4")
 
 
 # ---------------------------------------------------------------- one question
@@ -151,49 +229,59 @@ class Admission:
     reserved: float = 0.0
 
 
-async def admit(body: AskRequest, caller: Caller = Depends(current_caller), agent: Agent = Depends(get_agent),
-                redis=Depends(get_redis), settings: ApiSettings = Depends(get_settings)) -> Admission:
+async def admit(body: AskRequest, request: Request, caller: Caller = Depends(current_caller),
+                agent: Agent = Depends(get_agent), redis=Depends(get_redis),
+                settings: ApiSettings = Depends(get_settings)) -> Admission:
     """Runs before the endpoint, so a refusal is a plain 429 also for the stream and the background job."""
+    metrics: Metrics = request.app.state.metrics
     wait = await quota.take_request(redis, caller.key_id, settings.requests_per_minute)
     if wait is not None:
+        metrics.refused.labels("rate_limit").inc()
         raise HTTPException(status_code=429, headers={"Retry-After": str(wait)},
                             detail=f"More than {settings.requests_per_minute} requests in a minute")
     key = cache.key_of(agent, caller.user, body.question)
     hit = await cache.get(redis, key)
+    metrics.cache.labels("hit" if hit else "miss").inc()
     if hit:
         return Admission(caller, redis, settings, key, hit=hit)       # a cached answer costs no money
     reserved = agent.limits.max_usd
     counter = await quota.reserve(redis, caller.key_id, reserved, settings.daily_usd_per_key)
     if counter is None:
+        metrics.refused.labels("budget").inc()
         raise HTTPException(status_code=429, headers={"Retry-After": str(quota.seconds_to_next_day())},
                             detail="The daily budget of this key is used up")
     return Admission(caller, redis, settings, key, counter=counter, reserved=reserved)
 
 
-async def run_turn(app: FastAPI, agent: Agent, user: str, question: str, on_event=None) -> dict:
+async def run_turn(app: FastAPI, agent: Agent, user: str, question: str, on_event=None,
+                   trace_id: str | None = None) -> dict:
     session = Session()
-    trace = await agent.aturn(user, question, session, on_event)
+    trace = await agent.aturn(user, question, session, on_event, trace_id)
+    app.state.metrics.turn(trace)
     if session.pending:
         app.state.actions.put(session.pending)
     await asyncio.to_thread(save_trace, trace)
     return trace
 
 
-async def answer(app: FastAPI, agent: Agent, admission: Admission, question: str, on_event=None) -> AskResponse:
+async def answer(app: FastAPI, agent: Agent, admission: Admission, question: str, on_event=None,
+                 trace_id: str | None = None) -> AskResponse:
     """The answer of an admitted request. If the turn is cancelled or breaks, the reserved money stays counted:
     what was really spent is unknown, and the budget must not be refunded on a guess."""
     if admission.hit:
-        response = AskResponse(trace_id=uuid.uuid4().hex, cached=True,
+        response = AskResponse(trace_id=trace_id or uuid.uuid4().hex, cached=True,
                                usage=Usage(tokens_in=0, tokens_out=0, usd=0.0, seconds=0.0), **admission.hit)
         await asyncio.to_thread(save_trace, {
             "trace_id": response.trace_id, "user": admission.caller.user, "question": question, "cached": True,
             "answer": response.answer, "sources": response.sources, "stop": response.stop, "usd": 0.0,
             "started_at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
         return response
-    trace = await run_turn(app, agent, admission.caller.user, question, on_event)
+    trace = await run_turn(app, agent, admission.caller.user, question, on_event, trace_id)
     response = response_of(trace)
     try:
         await quota.settle(admission.redis, admission.counter, admission.reserved, trace["usd"])
+        used = float(await admission.redis.get(admission.counter))
+        app.state.metrics.budget_used.labels(admission.caller.user).set(used / admission.settings.daily_usd_per_key)
         if cache.cacheable(trace):
             await cache.put(admission.redis, admission.cache_key,
                             response.model_dump(include={"answer", "sources", "partial", "stop"}),
@@ -222,7 +310,7 @@ def health(agent: Agent = Depends(get_agent)):
 @app.post("/ask", response_model=AskResponse)
 async def ask(body: AskRequest, request: Request, admission: Admission = Depends(admit),
               agent: Agent = Depends(get_agent)):
-    return await answer(request.app, agent, admission, body.question)
+    return await answer(request.app, agent, admission, body.question, trace_id=trace_id_of(request))
 
 
 @app.post("/ask/stream", response_class=EventSourceResponse)
@@ -240,7 +328,7 @@ async def ask_stream(body: AskRequest, request: Request, admission: Admission = 
 
     async def work() -> AskResponse:
         try:
-            return await answer(request.app, agent, admission, body.question, on_event)
+            return await answer(request.app, agent, admission, body.question, on_event, trace_id_of(request))
         finally:
             events.put_nowait(None)         # the end of the events, also after a failure
 
@@ -273,11 +361,12 @@ async def ask_stream(body: AskRequest, request: Request, admission: Admission = 
 
 # ---------------------------------------------------------------- long questions in the background
 
-async def run_job(app: FastAPI, agent: Agent, admission: Admission, question: str, job_id: str) -> None:
+async def run_job(app: FastAPI, agent: Agent, admission: Admission, question: str, job_id: str,
+                  trace_id: str | None = None) -> None:
     ttl = admission.settings.job_ttl_s
     try:
         await jobs.update(admission.redis, job_id, ttl, status="running")
-        response = await answer(app, agent, admission, question)
+        response = await answer(app, agent, admission, question, trace_id=trace_id)
         failed = response.stop.startswith("llm_error")
         await jobs.update(admission.redis, job_id, ttl, status="failed" if failed else "done",
                           result=response.model_dump(), error="The model was unavailable." if failed else None)
@@ -290,7 +379,7 @@ async def run_job(app: FastAPI, agent: Agent, admission: Admission, question: st
 async def create_job(body: AskRequest, request: Request, background: BackgroundTasks,
                      admission: Admission = Depends(admit), agent: Agent = Depends(get_agent)):
     job_id = await jobs.create(admission.redis, admission.caller.user, admission.settings.job_ttl_s)
-    background.add_task(run_job, request.app, agent, admission, body.question, job_id)
+    background.add_task(run_job, request.app, agent, admission, body.question, job_id, trace_id_of(request))
     return JobAccepted(job_id=job_id, status="queued")
 
 
