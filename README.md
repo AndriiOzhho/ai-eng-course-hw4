@@ -35,6 +35,44 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/ask -Headers @{"X-API-
 Без Docker: `pip install -r requirements.txt` (Python 3.12–3.13), Redis (`docker run -d --rm --name redis -p 6379:6379
 redis:8`), потім `python -m uvicorn api:app --app-dir src`. Агент у консолі: `python main.py chat`.
 
+### Якщо `/ask` повертає 503, а `/health` працює
+
+Ознака: у логу (`docker compose logs api`) повторюється `APITimeoutError`, а перевірка з контейнера зависає:
+
+```
+docker compose exec api python -c "import urllib.request; print(urllib.request.urlopen('https://openrouter.ai/api/v1/models', timeout=10).status)"
+```
+
+У нормальній мережі команда друкує `200`; тут вона через 10 с падає з `handshake operation timed out`.
+
+Причина, що траплялась у корпоративній мережі: OpenSSL в образі шле завеликий початковий пакет TLS, і мережа його
+мовчки відкидає (HTTP працює, HTTPS зависає; вдома проблеми не було). Код сервісу тут ні до чого. Обхідний шлях без
+змін у репозиторії — два файли поруч із `compose.yaml` (їх не треба додавати в git):
+
+`openssl-groups.cnf`:
+```
+openssl_conf = openssl_init
+[openssl_init]
+ssl_conf = ssl_sect
+[ssl_sect]
+system_default = system_default_sect
+[system_default_sect]
+Groups = X25519:secp256r1
+```
+
+`compose.override.yaml` (Compose підхоплює його сам):
+```yaml
+services:
+  api:
+    environment:
+      OPENSSL_CONF: /ossl/openssl.cnf
+    volumes:
+      - ./openssl-groups.cnf:/ossl/openssl.cnf:ro
+```
+
+Після цього `docker compose up -d` перезапускає сервіс, і HTTPS працює. Інший вихід — інша мережа (домашня чи
+мобільна точка доступу).
+
 ## API
 
 Усі запити, крім `/health`, потребують заголовка `X-API-Key`. Ключ визначає користувача і його права (`config.toml`,
