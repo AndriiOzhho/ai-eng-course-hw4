@@ -10,3 +10,4 @@ output
 # not needed to serve requests
 tests
 evals
+bench

@@ -176,8 +176,9 @@ class SearchCorpus:
     read_only = True                            # safe to retry: a repeated search changes nothing
 
     def __init__(self, retrieval: str, groups: list[str], min_score: float | None = None,
-                 faults: FaultInjector | None = None):
+                 faults: FaultInjector | None = None, rerank_candidates: int | None = None):
         self.retrieval = retrieval
+        self.rerank_candidates = rerank_candidates   # chunks the reranker reads; None keeps the value of search.py
         self.groups = tuple(groups)
         # the threshold is on the reranker's scale; other configurations have other scales, so it is not applied there
         self.min_score = min_score if retrieval == "hybrid+rerank" else None
@@ -191,6 +192,8 @@ class SearchCorpus:
         calls it before the timed call, so that the tool timeout measures a request, not the start-up."""
         import search as S                      # only when the tool is really used
         self._search = S
+        if self.rerank_candidates:
+            S.CANDIDATES = self.rerank_candidates      # set here: search.py stays as copied from HW2
         if self._index is None:
             self._index = S.Index(S.load_chunks("chunks.jsonl") + extra_chunks())
             self._time_the_reranker()

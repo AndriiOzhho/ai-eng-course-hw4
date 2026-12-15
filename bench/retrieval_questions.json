@@ -1,0 +1,428 @@
+{
+ "description": "Questions for measuring the search. Right chunks are chosen by a person (checked by a program against chunks.jsonl), not by the search. A question is found if every group of facts has one of its chunks in the top k. `evidence` is a regular expression that must occur in a right chunk; for the fixed-window chunks (other ids) a chunk of the same document that holds the evidence counts as right.",
+ "questions": [
+  {
+   "id": "r01",
+   "type": "paraphrase",
+   "question": "Why did Parliament not make sex between women a crime in 1921?",
+   "groups": [
+    {
+     "fact": "the Lords refused the clause (it came at the last moment from private members, not from the Government; a new offence with unlooked-for results); TNA: it was feared that it would make lesbians more visible",
+     "chunks": [
+      "hansard/lords_1921_aug_15_commons-amendment-2#2",
+      "hansard/lords_1921_aug_15_commons-amendment-2#3",
+      "tna/history_of_lgbtq_rights#7",
+      "tna/history_of_lgbtq_rights#30"
+     ],
+     "evidence": "private members|last moment|unlooked for|greater visibility"
+    }
+   ],
+   "main": true,
+   "implicit_period": false,
+   "origin": "assistant (checked by the user)"
+  },
+  {
+   "id": "r02",
+   "type": "paraphrase",
+   "question": "At what age could a girl legally consent in the 1880s?",
+   "groups": [
+    {
+     "fact": "raised from 13 to 16",
+     "chunks": [
+      "wikipedia/criminal_law_amendment_act_1885#0",
+      "wikipedia/criminal_law_amendment_act_1885#7",
+      "parliament/sexual_behaviour_19th_century#2"
+     ],
+     "evidence": "from 13.{0,30}to 16"
+    }
+   ],
+   "main": true,
+   "implicit_period": false,
+   "origin": "assistant (checked by the user)"
+  },
+  {
+   "id": "r03",
+   "type": "exact term",
+   "question": "What is the Labouchère Amendment?",
+   "groups": [
+    {
+     "fact": "section 11 of the 1885 Act, which made gross indecency a crime",
+     "chunks": [
+      "wikipedia/labouchere_amendment#0"
+     ],
+     "evidence": "Labouch.re Amendment, made \\\"gross indecency\\\" a crime"
+    }
+   ],
+   "main": true,
+   "implicit_period": false,
+   "origin": "assistant (checked by the user)"
+  },
+  {
+   "id": "r04",
+   "type": "multi-chunk, numbers",
+   "question": "How much could a brothel keeper be fined, and how did that change in the early 1920s?",
+   "groups": [
+    {
+     "fact": "before: £20 or three months (first offence), £40 or four months (second)",
+     "chunks": [
+      "legislation/1885_criminal_law_amendment__original#14",
+      "legislation/1885_criminal_law_amendment__original#15",
+      "hansard/commons_1921_aug_04_clause-2-age-of-girl#38"
+     ],
+     "evidence": "twenty pounds|forty pounds|£20 or three months"
+    },
+    {
+     "fact": "after: £100 (first), £250 (second)",
+     "chunks": [
+      "legislation/1922_criminal_law_amendment__original#2"
+     ],
+     "evidence": "one hundred pounds"
+    }
+   ],
+   "main": true,
+   "implicit_period": false,
+   "origin": "assistant (checked by the user)"
+  },
+  {
+   "id": "r05",
+   "type": "version (the Act as passed)",
+   "question": "Was there a time limit for prosecuting gross indecency when the 1967 law was first passed?",
+   "groups": [
+    {
+     "fact": "twelve months (section 7); the later version says it was repealed",
+     "chunks": [
+      "legislation/1967_sexual_offences__original#9"
+     ],
+     "evidence": "twelve months"
+    }
+   ],
+   "main": true,
+   "implicit_period": false,
+   "origin": "assistant (checked by the user)"
+  },
+  {
+   "id": "r06",
+   "type": "version (the Act today)",
+   "question": "Is the time limit for prosecuting gross indecency from the 1967 law still in force today?",
+   "groups": [
+    {
+     "fact": "sections 7, 8 and 10 are repealed (2004, Sexual Offences Act 2003)",
+     "chunks": [
+      "legislation/1967_sexual_offences__latest#1"
+     ],
+     "evidence": "Time limit on prosecutions.{0,40}\\[repealed\\]"
+    }
+   ],
+   "main": true,
+   "implicit_period": false,
+   "origin": "assistant (checked by the user)"
+  },
+  {
+   "id": "r07",
+   "type": "exact fact",
+   "question": "How many copies of The Link were printed in April 1921?",
+   "groups": [
+    {
+     "fact": "the circulation last April was 6,000",
+     "chunks": [
+      "trove/trove_63193084_corrected_paragraphs#1"
+     ],
+     "evidence": "circulation of The Link last April was 6,000"
+    }
+   ],
+   "main": true,
+   "implicit_period": false,
+   "origin": "assistant (checked by the user)"
+  },
+  {
+   "id": "r08",
+   "type": "paraphrase",
+   "question": "What sentence did the judge give to the men tried for The Link?",
+   "groups": [
+    {
+     "fact": "two years' imprisonment with hard labour (Wormwood Scrubs)",
+     "chunks": [
+      "trove/trove_63193084_corrected_paragraphs#3",
+      "tna/queer_classified_adverts_1920s#8"
+     ],
+     "evidence": "sentenced each to two years|sentenced to two years.{0,30}hard labour at Wormwood"
+    }
+   ],
+   "main": true,
+   "implicit_period": false,
+   "origin": "assistant (checked by the user)"
+  },
+  {
+   "id": "r09",
+   "type": "paraphrase",
+   "question": "Did the police prosecute adverts in which women looked for other women?",
+   "groups": [
+    {
+     "fact": "the police paid little attention to adverts between women: they did not go against the law",
+     "chunks": [
+      "tna/queer_classified_adverts_1920s#8"
+     ],
+     "evidence": "advertisements between women"
+    }
+   ],
+   "main": true,
+   "implicit_period": false,
+   "origin": "assistant (checked by the user)"
+  },
+  {
+   "id": "r10",
+   "type": "paraphrase",
+   "question": "After 1923, could a wife divorce her husband for adultery alone?",
+   "groups": [
+    {
+     "fact": "the 1923 Act made adultery by either spouse the sole ground; a wife no longer had to prove extra faults",
+     "chunks": [
+      "parliament/changes_in_divorce#1",
+      "parliament/relationships_key_dates#0",
+      "legislation/1923_matrimonial_causes__original#1"
+     ],
+     "evidence": "sole ground for divorce|guilty of adultery"
+    }
+   ],
+   "main": true,
+   "implicit_period": false,
+   "origin": "assistant (checked by the user)"
+  },
+  {
+   "id": "r11",
+   "type": "paraphrase",
+   "question": "Could women serve on juries after the First World War?",
+   "groups": [
+    {
+     "fact": "a person is not exempted by sex or marriage from liability to serve as a juror (1919 Act)",
+     "chunks": [
+      "legislation/1919_sex_disqualification_removal__enacted#1",
+      "legislation/1919_sex_disqualification_removal__original#1"
+     ],
+     "evidence": "serve as a juror"
+    }
+   ],
+   "main": true,
+   "implicit_period": false,
+   "origin": "assistant (checked by the user)"
+  },
+  {
+   "id": "r12",
+   "type": "exact term",
+   "question": "What did Edward Carpenter mean by an intermediate sex?",
+   "groups": [
+    {
+     "fact": "Carpenter recognises an Intermediate sex of people between the two ideal sexual conditions",
+     "chunks": [
+      "gutenberg/carpenter_intermediate_sex_53763#10",
+      "gutenberg/carpenter_intermediate_sex_53763#132"
+     ],
+     "evidence": "[Ii]ntermediate sex"
+    }
+   ],
+   "main": true,
+   "implicit_period": false,
+   "origin": "assistant (checked by the user)"
+  },
+  {
+   "id": "r13",
+   "type": "paraphrase",
+   "question": "Was it a crime for a man to live off the earnings of a prostitute in the 1890s?",
+   "groups": [
+    {
+     "fact": "the 1898 Act made it an offence: a rogue and vagabond",
+     "chunks": [
+      "legislation/1898_vagrancy__original#1",
+      "wikipedia/vagrancy_act_1898#0"
+     ],
+     "evidence": "earnings of prostitution"
+    }
+   ],
+   "main": true,
+   "implicit_period": false,
+   "origin": "assistant (checked by the user)"
+  },
+  {
+   "id": "r14",
+   "type": "Hansard, specific",
+   "question": "What was the clause about women that was proposed in the Commons in 1921?",
+   "groups": [
+    {
+     "fact": "any act of gross indecency between female persons shall be a misdemeanour, punishable as under section 11 of the 1885 Act",
+     "chunks": [
+      "hansard/commons_1921_aug_04_criminal-law-amendment-bill#0",
+      "hansard/lords_1921_aug_15_commons-amendment-2#0",
+      "tna/history_of_lgbtq_rights#7"
+     ],
+     "evidence": "gross indecency between female persons"
+    }
+   ],
+   "main": true,
+   "implicit_period": false,
+   "origin": "assistant (checked by the user)"
+  },
+  {
+   "id": "r15",
+   "type": "language (Ukrainian), not counted in the main result",
+   "question": "Чому парламент не зробив злочином стосунки між жінками у 1921 році?",
+   "groups": [
+    {
+     "fact": "the same as r01",
+     "chunks": [
+      "hansard/lords_1921_aug_15_commons-amendment-2#2",
+      "hansard/lords_1921_aug_15_commons-amendment-2#3",
+      "tna/history_of_lgbtq_rights#7",
+      "tna/history_of_lgbtq_rights#30"
+     ],
+     "evidence": "private members|last moment|unlooked for|greater visibility"
+    }
+   ],
+   "main": false,
+   "implicit_period": false,
+   "origin": "assistant (checked by the user)"
+  },
+  {
+   "id": "r16",
+   "type": "period not stated, several chunks",
+   "implicit_period": true,
+   "question": "Was society tolerant of same-sex relationships?",
+   "groups": [
+    {
+     "fact": "the law: gross indecency between men was a crime (1885, section 11)",
+     "chunks": [
+      "legislation/1885_criminal_law_amendment__original#12",
+      "wikipedia/labouchere_amendment#0"
+     ],
+     "evidence": "gross indecency"
+    },
+    {
+     "fact": "society: stigma, hiding from the law and society; sex between women never criminalised but socially unacceptable",
+     "chunks": [
+      "tna/history_of_lgbtq_rights#30",
+      "tna/history_of_lgbtq_rights#26",
+      "tna/queer_classified_adverts_1920s#5",
+      "tna/queer_classified_adverts_1920s#10",
+      "tna/blog_ernie_and_geof#3"
+     ],
+     "evidence": "socially unacceptable|natural order|stigma from society|social stigma|hide his sexuality"
+    }
+   ],
+   "main": true,
+   "origin": "user (idea; English wording and right chunks by the assistant)"
+  },
+  {
+   "id": "r17",
+   "type": "period not stated, cause and effect",
+   "implicit_period": true,
+   "question": "Why did The Link stop being published?",
+   "groups": [
+    {
+     "fact": "The Link ceased publication after the case against Barrett (his downfall); the sources do not say more",
+     "chunks": [
+      "tna/blog_ernie_and_geof#4",
+      "tna/queer_classified_adverts_1920s#9"
+     ],
+     "evidence": "The Link ceased"
+    },
+    {
+     "fact": "the case: arrests, trial at the Old Bailey, sentences",
+     "chunks": [
+      "trove/trove_63193084_corrected_paragraphs#3",
+      "tna/queer_classified_adverts_1920s#8",
+      "tna/blog_ernie_and_geof#4",
+      "tna/queer_classified_adverts_1920s#9"
+     ],
+     "evidence": "sentenced|downfall|case marked"
+    }
+   ],
+   "main": true,
+   "origin": "user (idea; English wording and right chunks by the assistant)"
+  },
+  {
+   "id": "r18",
+   "type": "period not stated, several facts",
+   "implicit_period": true,
+   "question": "Was The Link breaking the law?",
+   "groups": [
+    {
+     "fact": "the editor was charged with publishing advertisements with intent to corrupt public morals",
+     "chunks": [
+      "trove/trove_63193084_corrected_paragraphs#0",
+      "tna/queer_classified_adverts_1920s#8",
+      "tna/blog_bohemian_queer_1920s#2"
+     ],
+     "evidence": "corrupt public morals"
+    },
+    {
+     "fact": "adverts between women did not go against the law; adverts suggesting payment were cited in the charges",
+     "chunks": [
+      "tna/queer_classified_adverts_1920s#8"
+     ],
+     "evidence": "did not go against the law"
+    }
+   ],
+   "main": true,
+   "origin": "user (idea; English wording and right chunks by the assistant)"
+  },
+  {
+   "id": "r19",
+   "type": "period stated, several chunks",
+   "origin": "user (idea; English wording and right chunks by the assistant)",
+   "main": true,
+   "implicit_period": false,
+   "question": "Were there other lonely hearts publications or clubs like The Link in the 1920s?",
+   "groups": [
+    {
+     "fact": "lonely hearts clubs of the 20th century published papers and magazines of members' ads; the Universal Correspondence Club (UCC) in Britain; an earlier English magazine of companionship ads (1898)",
+     "chunks": [
+      "wikipedia/personal_advertisement#4",
+      "tna/blog_ernie_and_geof#6",
+      "tna/queer_classified_adverts_1920s#10",
+      "wikipedia/personal_advertisement#3"
+     ],
+     "evidence": "lonely hearts. clubs|Universal Correspondence Club|Round-About"
+    }
+   ]
+  },
+  {
+   "id": "r20",
+   "type": "period not stated, facts",
+   "origin": "user (idea; English wording and right chunks by the assistant)",
+   "main": true,
+   "implicit_period": false,
+   "question": "Were there cases of fraud through personal advertisements?",
+   "groups": [
+    {
+     "fact": "theft, fraud and seduction were the crimes most common with matrimonial ads; criminals used personals to lure victims; 18th-century readers took ads for scams",
+     "chunks": [
+      "wikipedia/personal_advertisement#12",
+      "wikipedia/personal_advertisement#0",
+      "wikipedia/personal_advertisement#2"
+     ],
+     "evidence": "fraud|con artists|hoaxes, or scams"
+    }
+   ]
+  },
+  {
+   "id": "r21",
+   "type": "period stated, version of an Act",
+   "origin": "user (idea; English wording and right chunks by the assistant)",
+   "main": true,
+   "implicit_period": false,
+   "as_of": 1920,
+   "question": "Was it legal to have more than one wife in Britain in 1920?",
+   "groups": [
+    {
+     "fact": "bigamy was a felony: whosoever, being married, shall marry any other person during the life of the former husband or wife (1861 Act, section 57)",
+     "chunks": [
+      "legislation/1861_offences_against_person__original#51",
+      "legislation/1861_offences_against_person__enacted#54",
+      "legislation/1861_offences_against_person__latest#41"
+     ],
+     "evidence": "shall marry any other"
+    }
+   ]
+  }
+ ],
+ "set_version": "v3: r19-r21 added; the ideas of r16-r21 are the user's, the English wording and the right chunks are the assistant's; v2 (four questions rephrased) is in retrieval_questions_v2.json, v1 in retrieval_questions_v1.json"
+}

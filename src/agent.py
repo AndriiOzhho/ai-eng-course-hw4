@@ -227,7 +227,8 @@ class Agent:
         notes = NoteStore(ROOT / cfg.get("notes", {}).get("dir", "output/notes"))
         mem = cfg.get("memory", {})
         memory = MemoryStore(ROOT / mem.get("dir", "output/memory"), mem.get("ttl_days", 180))
-        tools = {"search_corpus": SearchCorpus(search["retrieval"], search["groups"], search.get("min_score"), faults),
+        tools = {"search_corpus": SearchCorpus(search["retrieval"], search["groups"], search.get("min_score"), faults,
+                                              search.get("rerank_candidates")),
                  "list_documents": ListDocuments(search["groups"], faults=faults),
                  "save_note": SaveNote(notes, faults),
                  "remember": Remember(memory, faults)}
@@ -615,7 +616,8 @@ class Agent:
         step = {"n": len(trace["steps"]) + 1, "kind": kind, "tokens_in": reply.input_tokens,
                 "tokens_out": reply.output_tokens, "usd": round(reply.cost_usd, 6),
                 "seconds": round(reply.latency_s, 2), "attempts": reply.attempts,
-                "finish": reply.finish_reason, "fallback": reply.fallback, "tool_calls": []}
+                "finish": reply.finish_reason, "fallback": reply.fallback, "billed_usd": reply.billed_usd,
+                "cached_tokens": reply.cached_tokens, "tool_calls": []}
         trace["steps"].append(step)
         return step
 

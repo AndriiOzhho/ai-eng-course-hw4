@@ -36,6 +36,11 @@ groups = ["public"]             # access groups of the user: set by the host, ne
 # The scale belongs to the reranker: the threshold is applied only with "hybrid+rerank".
 min_score = -7.5
 
+# How many chunks the reranker reads (search.py has 20). It is the slowest local step (~1.1 s of a request on 4 CPU
+# cores). Measured on the 20 questions of HW2 (bench/results/retrieval-c*.json): 20 -> recall@5 0.75, MRR 0.688;
+# 15 -> 0.75, 0.690; 12 -> 0.65, 0.641 (below the gate). 15 is the smallest value that stays above the thresholds.
+rerank_candidates = 15
+
 # Limits of one turn. They bound the search: when the next step would not leave room for one more call, the agent
 # stops searching and makes one final call without tools (prompts/partial-*.txt) that answers from what was found.
 # Larger than in a shop chat: a researcher's question takes several searches of chunks of up to 400 tokens, and

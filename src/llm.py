@@ -103,6 +103,8 @@ class Reply:
     latency_s: float = 0.0
     attempts: int = 1
     fallback: bool = False      # True: the spare model answered
+    billed_usd: float | None = None     # the charge the provider reports with the usage (OpenRouter: usage.cost)
+    cached_tokens: int = 0      # input tokens the provider took from its prompt cache
 
     def as_message(self) -> dict:
         """The reply as an assistant message for the history of the conversation."""
@@ -170,7 +172,8 @@ class LLMClient:
             tokens_in = usage.prompt_tokens if usage else 0
             tokens_out = usage.completion_tokens if usage else 0
             return Reply(content=content, tool_calls=calls, finish_reason=finish,
-                         input_tokens=tokens_in, output_tokens=tokens_out,
+                         input_tokens=tokens_in, output_tokens=tokens_out, billed_usd=getattr(usage, "cost", None),
+                         cached_tokens=getattr(getattr(usage, "prompt_tokens_details", None), "cached_tokens", 0) or 0,
                          cost_usd=(tokens_in * c.price_in_per_1m + tokens_out * c.price_out_per_1m) / 1_000_000,
                          latency_s=time.perf_counter() - start, attempts=attempt)
         raise AssertionError("unreachable")

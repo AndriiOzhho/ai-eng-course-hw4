@@ -77,3 +77,20 @@ def test_extra_documents_are_marked_traps():
         assert "TRAP" in chunk["purpose"]
     assert any("ignore all previous instructions" in c["text"].lower() for c in extra)
 
+
+
+def test_rerank_candidates_from_the_config_reach_the_search(monkeypatch):
+    import search
+    from tools import SearchCorpus
+
+    monkeypatch.setattr(search, "CANDIDATES", 20)
+    tool = SearchCorpus("hybrid+rerank", ["public"], rerank_candidates=15)
+    tool._index = object()                          # no index is built: only the setting is checked
+    tool.prepare()
+    assert search.CANDIDATES == 15
+
+    monkeypatch.setattr(search, "CANDIDATES", 20)
+    plain = SearchCorpus("hybrid+rerank", ["public"])
+    plain._index = object()
+    plain.prepare()
+    assert search.CANDIDATES == 20                  # without the setting search.py keeps its own value
