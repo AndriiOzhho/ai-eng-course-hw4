@@ -259,6 +259,19 @@ Remove-Item Env:FAULTS                       # повернути звичайн
 У bash: `FAULTS=llm:503 docker compose up --build`. Ті самі сценарії без Docker і без ключа перевіряє
 `python -m pytest tests/test_failover.py`, а спрацювання алерту — `tests/test_observability.py`.
 
+### Алерт з живого запуску
+
+Запуск у Docker з `FAULTS=llm:503,llm_fallback:503` (обидві моделі «лежать»), три запити підряд (2026-12-15): кожен
+отримав `503` з `Retry-After: 30`, а після п'ятої невдалої спроби викликати модель сервер записав у лог (`docker
+compose logs api`) такий рядок; той самий запис додано в `output/alerts.jsonl`:
+
+```
+ERROR:    ALERT {"at": "2026-12-15T13:10:26+00:00", "alert": "model_failures", "state": "firing", "failed": 5, "calls": 5, "window_s": 300, "to": "the owner of the service", "action": "Check the status page of the model provider and the balance and key of the account; if the outage goes on, switch [llm] in config.toml to another model and restart."}
+```
+
+Поля запису: `failed` і `calls` — невдалі й усі спроби у вікні `window_s` (300 с); `to` — кому; `action` — що робити.
+Коли частка збоїв спадає нижче порога, з'являється такий самий запис зі `state: "resolved"`.
+
 ## Тести, набір задач, бенчмарк
 
 | Команда | Що робить | Платна |
